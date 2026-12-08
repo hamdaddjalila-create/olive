@@ -144,248 +144,224 @@
   <header>
     <div>
       <h1>🫒 تطبيق إدارة توزيع الزيتون</h1>
-      <div style="font-size:0.85rem; opacity:0.92;">مرتبط بقاعدة بيانات Neon السحابية عبر جميع الأجهزة</div>
+      <div style="font-size:0.85rem; opacity:0.92;">سحابي على قاعدة بيانات Neon ويعمل من أي جهاز</div>
     </div>
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-      <span id="neonStatus" class="badge">غير متصل</span>
+      <span id="neonStatus" class="badge">جاري الاتصال...</span>
       <button class="secondary" onclick="loadAllFromNeon()">تحديث البيانات</button>
-      <button id="logoutBtn" class="secondary" style="display:none;" onclick="logoutNeon()">تسجيل الخروج</button>
     </div>
   </header>
 
   <div class="container">
     <div id="alertBox" class="msg"></div>
 
-    <!-- بطاقة تسجيل الدخول عبر Neon Auth (Better Auth) -->
-    <div id="authCard" class="card">
-      <h2>تسجيل الدخول إلى قاعدة بيانات Neon</h2>
-      <form onsubmit="loginNeon(event)">
-        <div class="grid-2">
-          <div class="form-group">
-            <label>البريد الإلكتروني</label>
-            <input type="email" id="authEmail" required placeholder="name@example.com" />
-          </div>
-          <div class="form-group">
-            <label>كلمة المرور</label>
-            <input type="password" id="authPassword" required placeholder="••••••••" />
-          </div>
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button type="submit" class="primary">تسجيل الدخول</button>
-          <button type="button" class="secondary" onclick="signupNeon()">إنشاء حساب جديد</button>
-        </div>
-      </form>
+    <div class="stats">
+      <div class="stat-card">
+        <div class="label">إجمالي المبيعات</div>
+        <div class="value" id="statSales">0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">الديون المستحقة على الزبائن</div>
+        <div class="value" id="statDebt" style="color:var(--warning);">0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">إجمالي المصاريف</div>
+        <div class="value" id="statExpenses" style="color:var(--danger);">0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">صافي الربح (المبيعات - المصاريف)</div>
+        <div class="value" id="statProfit">0.00</div>
+      </div>
     </div>
 
-    <div id="appContent" style="display:none;">
-      <div class="stats">
-        <div class="stat-card">
-          <div class="label">إجمالي المبيعات</div>
-          <div class="value" id="statSales">0.00</div>
-        </div>
-        <div class="stat-card">
-          <div class="label">الديون المستحقة على الزبائن</div>
-          <div class="value" id="statDebt" style="color:var(--warning);">0.00</div>
-        </div>
-        <div class="stat-card">
-          <div class="label">إجمالي المصاريف</div>
-          <div class="value" id="statExpenses" style="color:var(--danger);">0.00</div>
-        </div>
-        <div class="stat-card">
-          <div class="label">صافي الربح (المبيعات - المصاريف)</div>
-          <div class="value" id="statProfit">0.00</div>
-        </div>
-      </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('orders', this)">الوصولات والمبيعات</button>
+      <button class="tab-btn" onclick="switchTab('products', this)">المنتجات والمخزون</button>
+      <button class="tab-btn" onclick="switchTab('clients', this)">الزبائن</button>
+      <button class="tab-btn" onclick="switchTab('expenses', this)">المصاريف اليومية</button>
+    </div>
 
-      <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('orders', this)">الوصولات والمبيعات</button>
-        <button class="tab-btn" onclick="switchTab('products', this)">المنتجات والمخزون</button>
-        <button class="tab-btn" onclick="switchTab('clients', this)">الزبائن</button>
-        <button class="tab-btn" onclick="switchTab('expenses', this)">المصاريف اليومية</button>
-      </div>
-
-      <div id="tab-orders" class="panel active">
-        <div class="grid-2">
-          <div class="card">
-            <h2>إنشاء وصل بيع جديد</h2>
-            <form onsubmit="createOrder(event)">
-              <div class="form-group">
-                <label>الزبون</label>
-                <select id="orderClient" required></select>
-              </div>
-              <div class="form-group">
-                <label>أصناف الوصل</label>
-                <div id="orderItemsContainer"></div>
-                <button type="button" class="secondary" onclick="addOrderItemRow()">+ إضافة صنف</button>
-              </div>
-              <div class="summary-box">
-                <div>الإجمالي الكلي: <strong id="orderTotalDisplay">0.00</strong></div>
-                <div class="form-group" style="margin-top:8px;">
-                  <label>المبلغ المدفوع</label>
-                  <input type="number" step="0.01" min="0" id="orderPaid" value="0" oninput="updateOrderSummary()" />
-                </div>
-                <div>المتبقي (دين): <strong id="orderRemainingDisplay">0.00</strong></div>
-              </div>
-              <div class="form-group">
-                <label>ملاحظات</label>
-                <input type="text" id="orderNotes" placeholder="مثال: تسليم صباحي" />
-              </div>
-              <button type="submit" class="primary">حفظ الوصل في Neon</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h2>سجل الوصولات</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>الزبون</th>
-                    <th>الإجمالي</th>
-                    <th>المدفوع</th>
-                    <th>المتبقي</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody id="ordersTableBody"></tbody>
-              </table>
+    <div id="tab-orders" class="panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>إنشاء وصل بيع جديد</h2>
+          <form onsubmit="createOrder(event)">
+            <div class="form-group">
+              <label>الزبون</label>
+              <select id="orderClient" required></select>
             </div>
+            <div class="form-group">
+              <label>أصناف الوصل</label>
+              <div id="orderItemsContainer"></div>
+              <button type="button" class="secondary" onclick="addOrderItemRow()">+ إضافة صنف</button>
+            </div>
+            <div class="summary-box">
+              <div>الإجمالي الكلي: <strong id="orderTotalDisplay">0.00</strong></div>
+              <div class="form-group" style="margin-top:8px;">
+                <label>المبلغ المدفوع</label>
+                <input type="number" step="0.01" min="0" id="orderPaid" value="0" oninput="updateOrderSummary()" />
+              </div>
+              <div>المتبقي (دين): <strong id="orderRemainingDisplay">0.00</strong></div>
+            </div>
+            <div class="form-group">
+              <label>ملاحظات</label>
+              <input type="text" id="orderNotes" placeholder="مثال: تسليم صباحي" />
+            </div>
+            <button type="submit" class="primary">حفظ الوصل في Neon</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>سجل الوصولات</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>الزبون</th>
+                  <th>الإجمالي</th>
+                  <th>المدفوع</th>
+                  <th>المتبقي</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="ordersTableBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
+    </div>
 
-      <div id="tab-products" class="panel">
-        <div class="grid-2">
-          <div class="card">
-            <h2>إضافة منتج زيتون</h2>
-            <form onsubmit="createProduct(event)">
-              <div class="form-group">
-                <label>اسم المنتج</label>
-                <input type="text" id="prodName" required placeholder="مثال: زيت زيتون بكر ممتاز" />
-              </div>
-              <div class="form-group">
-                <label>التصنيف</label>
-                <input type="text" id="prodCategory" value="زيت زيتون" />
-              </div>
-              <div class="form-group">
-                <label>الوحدة</label>
-                <input type="text" id="prodUnit" value="لتر" />
-              </div>
-              <div class="form-group">
-                <label>سعر البيع للوحدة</label>
-                <input type="number" step="0.01" min="0" id="prodPrice" required value="0" />
-              </div>
-              <div class="form-group">
-                <label>الكمية المتوفرة في المخزون</label>
-                <input type="number" step="0.01" min="0" id="prodStock" required value="0" />
-              </div>
-              <button type="submit" class="primary">حفظ المنتج في Neon</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h2>قائمة المنتجات والمخزون</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>المنتج</th>
-                    <th>الوحدة</th>
-                    <th>السعر</th>
-                    <th>المخزون</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody id="productsTableBody"></tbody>
-              </table>
+    <div id="tab-products" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>إضافة منتج زيتون</h2>
+          <form onsubmit="createProduct(event)">
+            <div class="form-group">
+              <label>اسم المنتج</label>
+              <input type="text" id="prodName" required placeholder="مثال: زيت زيتون بكر ممتاز" />
             </div>
+            <div class="form-group">
+              <label>التصنيف</label>
+              <input type="text" id="prodCategory" value="زيت زيتون" />
+            </div>
+            <div class="form-group">
+              <label>الوحدة</label>
+              <input type="text" id="prodUnit" value="لتر" />
+            </div>
+            <div class="form-group">
+              <label>سعر البيع للوحدة</label>
+              <input type="number" step="0.01" min="0" id="prodPrice" required value="0" />
+            </div>
+            <div class="form-group">
+              <label>الكمية المتوفرة في المخزون</label>
+              <input type="number" step="0.01" min="0" id="prodStock" required value="0" />
+            </div>
+            <button type="submit" class="primary">حفظ المنتج في Neon</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>قائمة المنتجات والمخزون</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>المنتج</th>
+                  <th>الوحدة</th>
+                  <th>السعر</th>
+                  <th>المخزون</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="productsTableBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
+    </div>
 
-      <div id="tab-clients" class="panel">
-        <div class="grid-2">
-          <div class="card">
-            <h2>إضافة زبون جديد</h2>
-            <form onsubmit="createClient(event)">
-              <div class="form-group">
-                <label>اسم الزبون</label>
-                <input type="text" id="clientName" required placeholder="مثال: محل البركة" />
-              </div>
-              <div class="form-group">
-                <label>رقم الهاتف</label>
-                <input type="text" id="clientPhone" placeholder="0550..." />
-              </div>
-              <div class="form-group">
-                <label>العنوان</label>
-                <input type="text" id="clientAddress" placeholder="المدينة / الحي" />
-              </div>
-              <button type="submit" class="primary">حفظ الزبون في Neon</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h2>قائمة الزبائن والديون</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>الاسم</th>
-                    <th>الهاتف</th>
-                    <th>العنوان</th>
-                    <th>الرصيد / الدين</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody id="clientsTableBody"></tbody>
-              </table>
+    <div id="tab-clients" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>إضافة زبون جديد</h2>
+          <form onsubmit="createClient(event)">
+            <div class="form-group">
+              <label>اسم الزبون</label>
+              <input type="text" id="clientName" required placeholder="مثال: محل البركة" />
             </div>
+            <div class="form-group">
+              <label>رقم الهاتف</label>
+              <input type="text" id="clientPhone" placeholder="0550..." />
+            </div>
+            <div class="form-group">
+              <label>العنوان</label>
+              <input type="text" id="clientAddress" placeholder="المدينة / الحي" />
+            </div>
+            <button type="submit" class="primary">حفظ الزبون في Neon</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>قائمة الزبائن والديون</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الاسم</th>
+                  <th>الهاتف</th>
+                  <th>العنوان</th>
+                  <th>الرصيد / الدين</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="clientsTableBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
+    </div>
 
-      <div id="tab-expenses" class="panel">
-        <div class="grid-2">
-          <div class="card">
-            <h2>تسجيل مصروف جديد</h2>
-            <form onsubmit="createExpense(event)">
-              <div class="form-group">
-                <label>عنوان المصروف</label>
-                <input type="text" id="expTitle" required placeholder="مثال: وقود التوزيع أو عبوات" />
-              </div>
-              <div class="form-group">
-                <label>المبلغ</label>
-                <input type="number" step="0.01" min="0" id="expAmount" required value="0" />
-              </div>
-              <div class="form-group">
-                <label>الفئة</label>
-                <input type="text" id="expCategory" value="تشغيل" />
-              </div>
-              <div class="form-group">
-                <label>ملاحظات</label>
-                <input type="text" id="expNotes" />
-              </div>
-              <button type="submit" class="primary">حفظ المصروف في Neon</button>
-            </form>
-          </div>
-
-          <div class="card">
-            <h2>سجل المصاريف</h2>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>العنوان</th>
-                    <th>الفئة</th>
-                    <th>المبلغ</th>
-                    <th>ملاحظات</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
-                <tbody id="expensesTableBody"></tbody>
-              </table>
+    <div id="tab-expenses" class="panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>تسجيل مصروف جديد</h2>
+          <form onsubmit="createExpense(event)">
+            <div class="form-group">
+              <label>عنوان المصروف</label>
+              <input type="text" id="expTitle" required placeholder="مثال: وقود التوزيع أو عبوات" />
             </div>
+            <div class="form-group">
+              <label>المبلغ</label>
+              <input type="number" step="0.01" min="0" id="expAmount" required value="0" />
+            </div>
+            <div class="form-group">
+              <label>الفئة</label>
+              <input type="text" id="expCategory" value="تشغيل" />
+            </div>
+            <div class="form-group">
+              <label>ملاحظات</label>
+              <input type="text" id="expNotes" />
+            </div>
+            <button type="submit" class="primary">حفظ المصروف في Neon</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>سجل المصاريف</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>العنوان</th>
+                  <th>الفئة</th>
+                  <th>المبلغ</th>
+                  <th>ملاحظات</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="expensesTableBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -393,11 +369,7 @@
   </div>
 
   <script>
-    const AUTH_BASE_URL = "https://ep-gentle-grass-bhfhshdj.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth";
     const DATA_API_URL = "https://ep-gentle-grass-bhfhshdj.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1";
-    const TOKEN_STORAGE_KEY = "neon_auth_bearer_token";
-
-    let authToken = localStorage.getItem(TOKEN_STORAGE_KEY) || "";
     let state = { products: [], clients: [], orders: [], expenses: [] };
 
     function showAlert(msg, type = "ok") {
@@ -407,100 +379,13 @@
       setTimeout(() => { box.className = "msg"; }, 4500);
     }
 
-    function setAuthUi(loggedIn) {
-      document.getElementById("authCard").style.display = loggedIn ? "none" : "block";
-      document.getElementById("appContent").style.display = loggedIn ? "block" : "none";
-      document.getElementById("logoutBtn").style.display = loggedIn ? "inline-block" : "none";
-      document.getElementById("neonStatus").textContent = loggedIn ? "متصل بـ Neon" : "بانتظار تسجيل الدخول";
-    }
-
-    function extractToken(data) {
-      return (
-        data?.token ||
-        data?.access_token ||
-        data?.session?.token ||
-        data?.data?.token ||
-        ""
-      );
-    }
-
-    async function loginNeon(e) {
-      e.preventDefault();
-      const email = document.getElementById("authEmail").value.trim();
-      const password = document.getElementById("authPassword").value;
-      try {
-        const res = await fetch(`${AUTH_BASE_URL}/sign-in/email`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ email, password })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data?.message || `فشل تسجيل الدخول (${res.status})`);
-        }
-        const token = extractToken(data);
-        if (token) {
-          authToken = token;
-          localStorage.setItem(TOKEN_STORAGE_KEY, token);
-        }
-        setAuthUi(true);
-        showAlert("تم تسجيل الدخول بنجاح");
-        await loadAllFromNeon();
-      } catch (err) {
-        showAlert(err.message, "err");
-      }
-    }
-
-    async function signupNeon() {
-      const email = document.getElementById("authEmail").value.trim();
-      const password = document.getElementById("authPassword").value;
-      if (!email || !password) {
-        return showAlert("أدخل البريد الإلكتروني وكلمة المرور أولاً", "err");
-      }
-      try {
-        const res = await fetch(`${AUTH_BASE_URL}/sign-up/email`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ email, password, name: email.split("@")[0] })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data?.message || `تعذر إنشاء الحساب (${res.status})`);
-        }
-        const token = extractToken(data);
-        if (token) {
-          authToken = token;
-          localStorage.setItem(TOKEN_STORAGE_KEY, token);
-          setAuthUi(true);
-          await loadAllFromNeon();
-        }
-        showAlert("تم إنشاء الحساب بنجاح، يمكنك تسجيل الدخول الآن");
-      } catch (err) {
-        showAlert(err.message, "err");
-      }
-    }
-
-    function logoutNeon() {
-      authToken = "";
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      setAuthUi(false);
-      showAlert("تم تسجيل الخروج");
-    }
-
     async function apiRequest(path, options = {}) {
-      const headers = {
-        "Content-Type": "application/json",
-        ...(options.headers || {})
-      };
-      if (authToken) {
-        headers["Authorization"] = `Bearer ${authToken}`;
-      }
       const res = await fetch(`${DATA_API_URL}${path}`, {
         ...options,
-        headers,
-        credentials: "include"
+        headers: {
+          "Content-Type": "application/json",
+          ...(options.headers || {})
+        }
       });
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
@@ -522,7 +407,7 @@
         state.clients = Array.isArray(clients) ? clients : [];
         state.orders = Array.isArray(orders) ? orders : [];
         state.expenses = Array.isArray(expenses) ? expenses : [];
-        setAuthUi(true);
+        document.getElementById("neonStatus").textContent = "متصل بـ Neon";
         renderAll();
       } catch (err) {
         document.getElementById("neonStatus").textContent = "خطأ في الاتصال";
@@ -832,11 +717,7 @@
         .replace(/"/g, "&quot;");
     }
 
-    if (authToken) {
-      loadAllFromNeon();
-    } else {
-      setAuthUi(false);
-    }
+    loadAllFromNeon();
   </script>
 </body>
 </html>
