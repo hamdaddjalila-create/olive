@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>إدارة توزيع الزيتون - قاعدة البيانات السحابية</title>
+  <title>إدارة توزيع الزيتون - Neon سحابي</title>
   <style>
     :root {
-      --bg: #f4f6f2;
+      --bg: #f3f6f1;
       --card: #ffffff;
-      --primary: #2d5a27;
-      --primary-dark: #1e3f1a;
-      --accent: #8a9a5b;
+      --primary: #275322;
+      --primary-dark: #193815;
       --danger: #b91c1c;
       --warning: #b45309;
       --text: #1f2937;
@@ -29,17 +28,17 @@
       align-items: center;
       gap: 12px;
     }
-    header h1 { margin: 0; font-size: 1.35rem; }
-    header .status {
-      font-size: 0.85rem;
-      background: rgba(255,255,255,0.16);
+    header h1 { margin: 0; font-size: 1.3rem; }
+    .badge {
+      background: rgba(255,255,255,0.18);
       padding: 6px 12px;
       border-radius: 999px;
+      font-size: 0.85rem;
     }
-    .container { max-width: 1150px; margin: 20px auto; padding: 0 16px 40px; }
+    .container { max-width: 1160px; margin: 20px auto; padding: 0 16px 40px; }
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
       gap: 14px;
       margin-bottom: 20px;
     }
@@ -48,16 +47,10 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 16px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
     .stat-card .label { color: var(--muted); font-size: 0.88rem; margin-bottom: 6px; }
-    .stat-card .value { font-size: 1.4rem; font-weight: 700; color: var(--primary-dark); }
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 18px;
-    }
+    .stat-card .value { font-size: 1.38rem; font-weight: 700; color: var(--primary-dark); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
     .tab-btn {
       border: 1px solid var(--border);
       background: var(--card);
@@ -67,30 +60,21 @@
       cursor: pointer;
       font-weight: 600;
     }
-    .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
     .panel { display: none; }
     .panel.active { display: block; }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 18px;
-    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 18px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
       margin-bottom: 18px;
     }
-    .card h2 { margin: 0 0 14px; font-size: 1.08rem; color: var(--primary-dark); }
+    .card h2 { margin: 0 0 14px; font-size: 1.06rem; color: var(--primary-dark); }
     .form-group { margin-bottom: 12px; }
     label { display: block; font-size: 0.88rem; margin-bottom: 5px; font-weight: 600; }
-    input, select, textarea {
+    input, select {
       width: 100%;
       padding: 9px 11px;
       border: 1px solid #d1d5db;
@@ -124,11 +108,11 @@
       padding: 8px 12px;
       border-radius: 8px;
       cursor: pointer;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
     }
     table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
     th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: right; }
-    th { background: #f9fafb; color: var(--muted); font-weight: 700; }
+    th { background: #f9fafb; color: var(--muted); }
     .table-wrap { overflow-x: auto; }
     .msg {
       padding: 10px 14px;
@@ -160,232 +144,248 @@
   <header>
     <div>
       <h1>🫒 تطبيق إدارة توزيع الزيتون</h1>
-      <div style="font-size:0.85rem; opacity:0.9;">متصل مباشرة بقاعدة بيانات Neon السحابية</div>
+      <div style="font-size:0.85rem; opacity:0.92;">مرتبط بقاعدة بيانات Neon السحابية عبر جميع الأجهزة</div>
     </div>
-    <div style="display:flex; gap:10px; align-items:center;">
-      <span id="connStatus" class="status">جاري الاتصال...</span>
-      <button class="secondary" onclick="loadAllData()">تحديث البيانات</button>
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <span id="neonStatus" class="badge">غير متصل</span>
+      <button class="secondary" onclick="loadAllFromNeon()">تحديث البيانات</button>
+      <button id="logoutBtn" class="secondary" style="display:none;" onclick="logoutNeon()">تسجيل الخروج</button>
     </div>
   </header>
 
   <div class="container">
     <div id="alertBox" class="msg"></div>
 
-    <div class="stats">
-      <div class="stat-card">
-        <div class="label">إجمالي المبيعات</div>
-        <div class="value" id="statSales">0.00</div>
-      </div>
-      <div class="stat-card">
-        <div class="label">الديون المستحقة على الزبائن</div>
-        <div class="value" id="statDebt" style="color:var(--warning);">0.00</div>
-      </div>
-      <div class="stat-card">
-        <div class="label">إجمالي المصاريف</div>
-        <div class="value" id="statExpenses" style="color:var(--danger);">0.00</div>
-      </div>
-      <div class="stat-card">
-        <div class="label">صافي الربح (المبيعات - المصاريف)</div>
-        <div class="value" id="statProfit">0.00</div>
-      </div>
+    <!-- بطاقة تسجيل الدخول عبر Neon Auth (Better Auth) -->
+    <div id="authCard" class="card">
+      <h2>تسجيل الدخول إلى قاعدة بيانات Neon</h2>
+      <form onsubmit="loginNeon(event)">
+        <div class="grid-2">
+          <div class="form-group">
+            <label>البريد الإلكتروني</label>
+            <input type="email" id="authEmail" required placeholder="name@example.com" />
+          </div>
+          <div class="form-group">
+            <label>كلمة المرور</label>
+            <input type="password" id="authPassword" required placeholder="••••••••" />
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="submit" class="primary">تسجيل الدخول</button>
+          <button type="button" class="secondary" onclick="signupNeon()">إنشاء حساب جديد</button>
+        </div>
+      </form>
     </div>
 
-    <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('orders', this)">الوصولات والمبيعات</button>
-      <button class="tab-btn" onclick="switchTab('products', this)">المنتجات والمخزون</button>
-      <button class="tab-btn" onclick="switchTab('clients', this)">الزبائن</button>
-      <button class="tab-btn" onclick="switchTab('expenses', this)">المصاريف اليومية</button>
-    </div>
+    <div id="appContent" style="display:none;">
+      <div class="stats">
+        <div class="stat-card">
+          <div class="label">إجمالي المبيعات</div>
+          <div class="value" id="statSales">0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">الديون المستحقة على الزبائن</div>
+          <div class="value" id="statDebt" style="color:var(--warning);">0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">إجمالي المصاريف</div>
+          <div class="value" id="statExpenses" style="color:var(--danger);">0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">صافي الربح (المبيعات - المصاريف)</div>
+          <div class="value" id="statProfit">0.00</div>
+        </div>
+      </div>
 
-    <!-- قسم الوصولات والمبيعات -->
-    <div id="tab-orders" class="panel active">
-      <div class="grid-2">
-        <div class="card">
-          <h2>إنشاء وصل بيع جديد</h2>
-          <form id="orderForm" onsubmit="createOrder(event)">
-            <div class="form-group">
-              <label>الزبون</label>
-              <select id="orderClient" required></select>
-            </div>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('orders', this)">الوصولات والمبيعات</button>
+        <button class="tab-btn" onclick="switchTab('products', this)">المنتجات والمخزون</button>
+        <button class="tab-btn" onclick="switchTab('clients', this)">الزبائن</button>
+        <button class="tab-btn" onclick="switchTab('expenses', this)">المصاريف اليومية</button>
+      </div>
 
-            <div class="form-group">
-              <label>أصناف الوصل</label>
-              <div id="orderItemsContainer"></div>
-              <button type="button" class="secondary" onclick="addOrderItemRow()">+ إضافة صنف</button>
-            </div>
-
-            <div class="summary-box">
-              <div>الإجمالي الكلي: <strong id="orderTotalDisplay">0.00</strong></div>
-              <div class="form-group" style="margin-top:8px;">
-                <label>المبلغ المدفوع</label>
-                <input type="number" step="0.01" min="0" id="orderPaid" value="0" oninput="updateOrderSummary()" />
+      <div id="tab-orders" class="panel active">
+        <div class="grid-2">
+          <div class="card">
+            <h2>إنشاء وصل بيع جديد</h2>
+            <form onsubmit="createOrder(event)">
+              <div class="form-group">
+                <label>الزبون</label>
+                <select id="orderClient" required></select>
               </div>
-              <div>المتبقي (دين): <strong id="orderRemainingDisplay">0.00</strong></div>
+              <div class="form-group">
+                <label>أصناف الوصل</label>
+                <div id="orderItemsContainer"></div>
+                <button type="button" class="secondary" onclick="addOrderItemRow()">+ إضافة صنف</button>
+              </div>
+              <div class="summary-box">
+                <div>الإجمالي الكلي: <strong id="orderTotalDisplay">0.00</strong></div>
+                <div class="form-group" style="margin-top:8px;">
+                  <label>المبلغ المدفوع</label>
+                  <input type="number" step="0.01" min="0" id="orderPaid" value="0" oninput="updateOrderSummary()" />
+                </div>
+                <div>المتبقي (دين): <strong id="orderRemainingDisplay">0.00</strong></div>
+              </div>
+              <div class="form-group">
+                <label>ملاحظات</label>
+                <input type="text" id="orderNotes" placeholder="مثال: تسليم صباحي" />
+              </div>
+              <button type="submit" class="primary">حفظ الوصل في Neon</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>سجل الوصولات</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الزبون</th>
+                    <th>الإجمالي</th>
+                    <th>المدفوع</th>
+                    <th>المتبقي</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
             </div>
-
-            <div class="form-group">
-              <label>ملاحظات</label>
-              <input type="text" id="orderNotes" placeholder="مثال: تسليم صباحي" />
-            </div>
-
-            <button type="submit" class="primary">حفظ الوصل</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <h2>سجل الوصولات</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>الزبون</th>
-                  <th>الإجمالي</th>
-                  <th>المدفوع</th>
-                  <th>المتبقي</th>
-                  <th>إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="ordersTableBody"></tbody>
-            </table>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- قسم المنتجات والمخزون -->
-    <div id="tab-products" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>إضافة منتج زيتون</h2>
-          <form onsubmit="createProduct(event)">
-            <div class="form-group">
-              <label>اسم المنتج</label>
-              <input type="text" id="prodName" required placeholder="مثال: زيت زيتون بكر ممتاز" />
-            </div>
-            <div class="form-group">
-              <label>التصنيف</label>
-              <input type="text" id="prodCategory" value="زيت زيتون" />
-            </div>
-            <div class="form-group">
-              <label>الوحدة</label>
-              <input type="text" id="prodUnit" value="لتر" />
-            </div>
-            <div class="form-group">
-              <label>سعر البيع للوحدة</label>
-              <input type="number" step="0.01" min="0" id="prodPrice" required value="0" />
-            </div>
-            <div class="form-group">
-              <label>الكمية المتوفرة في المخزون</label>
-              <input type="number" step="0.01" min="0" id="prodStock" required value="0" />
-            </div>
-            <button type="submit" class="primary">حفظ المنتج</button>
-          </form>
-        </div>
+      <div id="tab-products" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>إضافة منتج زيتون</h2>
+            <form onsubmit="createProduct(event)">
+              <div class="form-group">
+                <label>اسم المنتج</label>
+                <input type="text" id="prodName" required placeholder="مثال: زيت زيتون بكر ممتاز" />
+              </div>
+              <div class="form-group">
+                <label>التصنيف</label>
+                <input type="text" id="prodCategory" value="زيت زيتون" />
+              </div>
+              <div class="form-group">
+                <label>الوحدة</label>
+                <input type="text" id="prodUnit" value="لتر" />
+              </div>
+              <div class="form-group">
+                <label>سعر البيع للوحدة</label>
+                <input type="number" step="0.01" min="0" id="prodPrice" required value="0" />
+              </div>
+              <div class="form-group">
+                <label>الكمية المتوفرة في المخزون</label>
+                <input type="number" step="0.01" min="0" id="prodStock" required value="0" />
+              </div>
+              <button type="submit" class="primary">حفظ المنتج في Neon</button>
+            </form>
+          </div>
 
-        <div class="card">
-          <h2>قائمة المنتجات والمخزون</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>المنتج</th>
-                  <th>الوحدة</th>
-                  <th>السعر</th>
-                  <th>المخزون</th>
-                  <th>إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="productsTableBody"></tbody>
-            </table>
+          <div class="card">
+            <h2>قائمة المنتجات والمخزون</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>المنتج</th>
+                    <th>الوحدة</th>
+                    <th>السعر</th>
+                    <th>المخزون</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="productsTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- قسم الزبائن -->
-    <div id="tab-clients" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>إضافة زبون جديد</h2>
-          <form onsubmit="createClient(event)">
-            <div class="form-group">
-              <label>اسم الزبون</label>
-              <input type="text" id="clientName" required placeholder="مثال: محل البركة" />
-            </div>
-            <div class="form-group">
-              <label>رقم الهاتف</label>
-              <input type="text" id="clientPhone" placeholder="0550..." />
-            </div>
-            <div class="form-group">
-              <label>العنوان</label>
-              <input type="text" id="clientAddress" placeholder="المدينة / الحي" />
-            </div>
-            <button type="submit" class="primary">حفظ الزبون</button>
-          </form>
-        </div>
+      <div id="tab-clients" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>إضافة زبون جديد</h2>
+            <form onsubmit="createClient(event)">
+              <div class="form-group">
+                <label>اسم الزبون</label>
+                <input type="text" id="clientName" required placeholder="مثال: محل البركة" />
+              </div>
+              <div class="form-group">
+                <label>رقم الهاتف</label>
+                <input type="text" id="clientPhone" placeholder="0550..." />
+              </div>
+              <div class="form-group">
+                <label>العنوان</label>
+                <input type="text" id="clientAddress" placeholder="المدينة / الحي" />
+              </div>
+              <button type="submit" class="primary">حفظ الزبون في Neon</button>
+            </form>
+          </div>
 
-        <div class="card">
-          <h2>قائمة الزبائن والديون</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>الاسم</th>
-                  <th>الهاتف</th>
-                  <th>العنوان</th>
-                  <th>الرصيد / الدين</th>
-                  <th>إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="clientsTableBody"></tbody>
-            </table>
+          <div class="card">
+            <h2>قائمة الزبائن والديون</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>الاسم</th>
+                    <th>الهاتف</th>
+                    <th>العنوان</th>
+                    <th>الرصيد / الدين</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="clientsTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- قسم المصاريف اليومية -->
-    <div id="tab-expenses" class="panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>تسجيل مصروف جديد</h2>
-          <form onsubmit="createExpense(event)">
-            <div class="form-group">
-              <label>عنوان المصروف</label>
-              <input type="text" id="expTitle" required placeholder="مثال: وقود التوزيع أو عبوات" />
-            </div>
-            <div class="form-group">
-              <label>المبلغ</label>
-              <input type="number" step="0.01" min="0" id="expAmount" required value="0" />
-            </div>
-            <div class="form-group">
-              <label>الفئة</label>
-              <input type="text" id="expCategory" value="تشغيل" />
-            </div>
-            <div class="form-group">
-              <label>ملاحظات</label>
-              <input type="text" id="expNotes" />
-            </div>
-            <button type="submit" class="primary">حفظ المصروف</button>
-          </form>
-        </div>
+      <div id="tab-expenses" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>تسجيل مصروف جديد</h2>
+            <form onsubmit="createExpense(event)">
+              <div class="form-group">
+                <label>عنوان المصروف</label>
+                <input type="text" id="expTitle" required placeholder="مثال: وقود التوزيع أو عبوات" />
+              </div>
+              <div class="form-group">
+                <label>المبلغ</label>
+                <input type="number" step="0.01" min="0" id="expAmount" required value="0" />
+              </div>
+              <div class="form-group">
+                <label>الفئة</label>
+                <input type="text" id="expCategory" value="تشغيل" />
+              </div>
+              <div class="form-group">
+                <label>ملاحظات</label>
+                <input type="text" id="expNotes" />
+              </div>
+              <button type="submit" class="primary">حفظ المصروف في Neon</button>
+            </form>
+          </div>
 
-        <div class="card">
-          <h2>سجل المصاريف</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>العنوان</th>
-                  <th>الفئة</th>
-                  <th>المبلغ</th>
-                  <th>ملاحظات</th>
-                  <th>إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="expensesTableBody"></tbody>
-            </table>
+          <div class="card">
+            <h2>سجل المصاريف</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>العنوان</th>
+                    <th>الفئة</th>
+                    <th>المبلغ</th>
+                    <th>ملاحظات</th>
+                    <th>إجراء</th>
+                  </tr>
+                </thead>
+                <tbody id="expensesTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -393,20 +393,141 @@
   </div>
 
   <script>
-    const API_BASE_URL = "https://ep-gentle-grass-bhfhshdj.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1";
+    const AUTH_BASE_URL = "https://ep-gentle-grass-bhfhshdj.neonauth.c-10.eu-central-1.aws.neon.tech/neondb/auth";
+    const DATA_API_URL = "https://ep-gentle-grass-bhfhshdj.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1";
+    const TOKEN_STORAGE_KEY = "neon_auth_bearer_token";
 
-    let state = {
-      products: [],
-      clients: [],
-      orders: [],
-      expenses: []
-    };
+    let authToken = localStorage.getItem(TOKEN_STORAGE_KEY) || "";
+    let state = { products: [], clients: [], orders: [], expenses: [] };
 
-    function showAlert(message, type = "ok") {
+    function showAlert(msg, type = "ok") {
       const box = document.getElementById("alertBox");
-      box.textContent = message;
+      box.textContent = msg;
       box.className = `msg ${type}`;
-      setTimeout(() => { box.className = "msg"; }, 4000);
+      setTimeout(() => { box.className = "msg"; }, 4500);
+    }
+
+    function setAuthUi(loggedIn) {
+      document.getElementById("authCard").style.display = loggedIn ? "none" : "block";
+      document.getElementById("appContent").style.display = loggedIn ? "block" : "none";
+      document.getElementById("logoutBtn").style.display = loggedIn ? "inline-block" : "none";
+      document.getElementById("neonStatus").textContent = loggedIn ? "متصل بـ Neon" : "بانتظار تسجيل الدخول";
+    }
+
+    function extractToken(data) {
+      return (
+        data?.token ||
+        data?.access_token ||
+        data?.session?.token ||
+        data?.data?.token ||
+        ""
+      );
+    }
+
+    async function loginNeon(e) {
+      e.preventDefault();
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      try {
+        const res = await fetch(`${AUTH_BASE_URL}/sign-in/email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.message || `فشل تسجيل الدخول (${res.status})`);
+        }
+        const token = extractToken(data);
+        if (token) {
+          authToken = token;
+          localStorage.setItem(TOKEN_STORAGE_KEY, token);
+        }
+        setAuthUi(true);
+        showAlert("تم تسجيل الدخول بنجاح");
+        await loadAllFromNeon();
+      } catch (err) {
+        showAlert(err.message, "err");
+      }
+    }
+
+    async function signupNeon() {
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+      if (!email || !password) {
+        return showAlert("أدخل البريد الإلكتروني وكلمة المرور أولاً", "err");
+      }
+      try {
+        const res = await fetch(`${AUTH_BASE_URL}/sign-up/email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ email, password, name: email.split("@")[0] })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.message || `تعذر إنشاء الحساب (${res.status})`);
+        }
+        const token = extractToken(data);
+        if (token) {
+          authToken = token;
+          localStorage.setItem(TOKEN_STORAGE_KEY, token);
+          setAuthUi(true);
+          await loadAllFromNeon();
+        }
+        showAlert("تم إنشاء الحساب بنجاح، يمكنك تسجيل الدخول الآن");
+      } catch (err) {
+        showAlert(err.message, "err");
+      }
+    }
+
+    function logoutNeon() {
+      authToken = "";
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      setAuthUi(false);
+      showAlert("تم تسجيل الخروج");
+    }
+
+    async function apiRequest(path, options = {}) {
+      const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+      };
+      if (authToken) {
+        headers["Authorization"] = `Bearer ${authToken}`;
+      }
+      const res = await fetch(`${DATA_API_URL}${path}`, {
+        ...options,
+        headers,
+        credentials: "include"
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`خطأ ${res.status}: ${errText || "تعذر الوصول إلى Neon Data API"}`);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    async function loadAllFromNeon() {
+      try {
+        const [products, clients, orders, expenses] = await Promise.all([
+          apiRequest("/products?order=id.desc"),
+          apiRequest("/clients?order=id.desc"),
+          apiRequest("/orders?order=id.desc"),
+          apiRequest("/expenses?order=id.desc")
+        ]);
+        state.products = Array.isArray(products) ? products : [];
+        state.clients = Array.isArray(clients) ? clients : [];
+        state.orders = Array.isArray(orders) ? orders : [];
+        state.expenses = Array.isArray(expenses) ? expenses : [];
+        setAuthUi(true);
+        renderAll();
+      } catch (err) {
+        document.getElementById("neonStatus").textContent = "خطأ في الاتصال";
+        showAlert(err.message, "err");
+      }
     }
 
     function switchTab(tabName, btn) {
@@ -414,48 +535,6 @@
       document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
       if (btn) btn.classList.add("active");
       document.getElementById(`tab-${tabName}`).classList.add("active");
-    }
-
-    async function apiRequest(table, method = "GET", body = null, query = "") {
-      const url = `${API_BASE_URL}/${table}${query}`;
-      const options = {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          "Prefer": "return=representation"
-        }
-      };
-      if (body) options.body = JSON.stringify(body);
-      const res = await fetch(url, options);
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(errText || `خطأ في الاتصال بالخادم (${res.status})`);
-      }
-      if (res.status === 204) return null;
-      return await res.json();
-    }
-
-    async function loadAllData() {
-      const statusEl = document.getElementById("connStatus");
-      statusEl.textContent = "جاري التحميل...";
-      try {
-        const [products, clients, orders, expenses] = await Promise.all([
-          apiRequest("products", "GET", null, "?order=id.desc"),
-          apiRequest("clients", "GET", null, "?order=id.desc"),
-          apiRequest("orders", "GET", null, "?order=id.desc"),
-          apiRequest("expenses", "GET", null, "?order=id.desc")
-        ]);
-        state.products = products || [];
-        state.clients = clients || [];
-        state.orders = orders || [];
-        state.expenses = expenses || [];
-
-        statusEl.textContent = "متصل بـ Neon";
-        renderAll();
-      } catch (err) {
-        statusEl.textContent = "خطأ في الاتصال";
-        showAlert("تعذر تحميل البيانات من Neon: " + err.message, "err");
-      }
     }
 
     function renderAll() {
@@ -470,15 +549,13 @@
     }
 
     function renderStats() {
-      const totalSales = state.orders.reduce((sum, o) => sum + Number(o.total || 0), 0);
-      const totalDebt = state.orders.reduce((sum, o) => sum + Number(o.remaining || 0), 0);
-      const totalExpenses = state.expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-      const netProfit = totalSales - totalExpenses;
-
+      const totalSales = state.orders.reduce((s, o) => s + Number(o.total || 0), 0);
+      const totalDebt = state.orders.reduce((s, o) => s + Number(o.remaining || 0), 0);
+      const totalExpenses = state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
       document.getElementById("statSales").textContent = totalSales.toFixed(2);
       document.getElementById("statDebt").textContent = totalDebt.toFixed(2);
       document.getElementById("statExpenses").textContent = totalExpenses.toFixed(2);
-      document.getElementById("statProfit").textContent = netProfit.toFixed(2);
+      document.getElementById("statProfit").textContent = (totalSales - totalExpenses).toFixed(2);
     }
 
     function renderProducts() {
@@ -493,7 +570,7 @@
           <td>${escapeHtml(p.unit || "")}</td>
           <td>${Number(p.price).toFixed(2)}</td>
           <td>${Number(p.stock).toFixed(2)}</td>
-          <td><button class="danger" onclick="deleteRow('products', ${p.id})">حذف</button></td>
+          <td><button class="danger" onclick="deleteRecord('products', ${p.id})">حذف</button></td>
         </tr>
       `).join("");
     }
@@ -505,16 +582,16 @@
         return;
       }
       tbody.innerHTML = state.clients.map(c => {
-        const clientDebt = state.orders
+        const debt = state.orders
           .filter(o => Number(o.client_id) === Number(c.id))
-          .reduce((sum, o) => sum + Number(o.remaining || 0), 0);
+          .reduce((s, o) => s + Number(o.remaining || 0), 0);
         return `
           <tr>
             <td>${escapeHtml(c.name)}</td>
             <td>${escapeHtml(c.phone || "-")}</td>
             <td>${escapeHtml(c.address || "-")}</td>
-            <td>${clientDebt.toFixed(2)}</td>
-            <td><button class="danger" onclick="deleteRow('clients', ${c.id})">حذف</button></td>
+            <td>${debt.toFixed(2)}</td>
+            <td><button class="danger" onclick="deleteRecord('clients', ${c.id})">حذف</button></td>
           </tr>
         `;
       }).join("");
@@ -533,7 +610,7 @@
           <td>${Number(o.total).toFixed(2)}</td>
           <td>${Number(o.paid).toFixed(2)}</td>
           <td>${Number(o.remaining).toFixed(2)}</td>
-          <td><button class="danger" onclick="deleteRow('orders', ${o.id})">حذف</button></td>
+          <td><button class="danger" onclick="deleteRecord('orders', ${o.id})">حذف</button></td>
         </tr>
       `).join("");
     }
@@ -550,7 +627,7 @@
           <td>${escapeHtml(e.category || "")}</td>
           <td>${Number(e.amount).toFixed(2)}</td>
           <td>${escapeHtml(e.notes || "-")}</td>
-          <td><button class="danger" onclick="deleteRow('expenses', ${e.id})">حذف</button></td>
+          <td><button class="danger" onclick="deleteRecord('expenses', ${e.id})">حذف</button></td>
         </tr>
       `).join("");
     }
@@ -581,8 +658,8 @@
       row.className = "item-row";
       row.innerHTML = `
         <select class="item-product" onchange="onProductSelectChange(this)">${optionsHtml}</select>
-        <input type="number" step="0.01" min="0.01" class="item-qty" value="1" oninput="updateOrderSummary()" placeholder="الكمية" />
-        <input type="number" step="0.01" min="0" class="item-price" value="${state.products[0]?.price || 0}" oninput="updateOrderSummary()" placeholder="السعر" />
+        <input type="number" step="0.01" min="0.01" class="item-qty" value="1" oninput="updateOrderSummary()" />
+        <input type="number" step="0.01" min="0" class="item-price" value="${state.products[0]?.price || 0}" oninput="updateOrderSummary()" />
         <button type="button" class="danger" onclick="this.parentElement.remove(); updateOrderSummary();">✕</button>
       `;
       container.appendChild(row);
@@ -593,9 +670,7 @@
       const selected = selectEl.options[selectEl.selectedIndex];
       const price = selected?.getAttribute("data-price");
       const priceInput = selectEl.parentElement.querySelector(".item-price");
-      if (price !== null && priceInput) {
-        priceInput.value = Number(price);
-      }
+      if (price !== null && priceInput) priceInput.value = Number(price);
       updateOrderSummary();
     }
 
@@ -607,44 +682,49 @@
         total += qty * price;
       });
       const paid = Number(document.getElementById("orderPaid").value || 0);
-      const remaining = Math.max(0, total - paid);
-
       document.getElementById("orderTotalDisplay").textContent = total.toFixed(2);
-      document.getElementById("orderRemainingDisplay").textContent = remaining.toFixed(2);
+      document.getElementById("orderRemainingDisplay").textContent = Math.max(0, total - paid).toFixed(2);
     }
 
     async function createProduct(e) {
       e.preventDefault();
       try {
-        await apiRequest("products", "POST", {
-          name: document.getElementById("prodName").value.trim(),
-          category: document.getElementById("prodCategory").value.trim() || "زيت زيتون",
-          unit: document.getElementById("prodUnit").value.trim() || "لتر",
-          price: Number(document.getElementById("prodPrice").value || 0),
-          stock: Number(document.getElementById("prodStock").value || 0)
+        await apiRequest("/products", {
+          method: "POST",
+          headers: { "Prefer": "return=representation" },
+          body: JSON.stringify({
+            name: document.getElementById("prodName").value.trim(),
+            category: document.getElementById("prodCategory").value.trim() || "زيت زيتون",
+            unit: document.getElementById("prodUnit").value.trim() || "لتر",
+            price: Number(document.getElementById("prodPrice").value || 0),
+            stock: Number(document.getElementById("prodStock").value || 0)
+          })
         });
         e.target.reset();
-        showAlert("تم حفظ المنتج بنجاح");
-        await loadAllData();
+        showAlert("تم حفظ المنتج في Neon");
+        await loadAllFromNeon();
       } catch (err) {
-        showAlert("خطأ أثناء حفظ المنتج: " + err.message, "err");
+        showAlert(err.message, "err");
       }
     }
 
     async function createClient(e) {
       e.preventDefault();
       try {
-        await apiRequest("clients", "POST", {
-          name: document.getElementById("clientName").value.trim(),
-          phone: document.getElementById("clientPhone").value.trim(),
-          address: document.getElementById("clientAddress").value.trim(),
-          balance: 0
+        await apiRequest("/clients", {
+          method: "POST",
+          headers: { "Prefer": "return=representation" },
+          body: JSON.stringify({
+            name: document.getElementById("clientName").value.trim(),
+            phone: document.getElementById("clientPhone").value.trim(),
+            address: document.getElementById("clientAddress").value.trim()
+          })
         });
         e.target.reset();
-        showAlert("تم حفظ الزبون بنجاح");
-        await loadAllData();
+        showAlert("تم حفظ الزبون في Neon");
+        await loadAllFromNeon();
       } catch (err) {
-        showAlert("خطأ أثناء حفظ الزبون: " + err.message, "err");
+        showAlert(err.message, "err");
       }
     }
 
@@ -653,11 +733,7 @@
       const clientSelect = document.getElementById("orderClient");
       const clientId = clientSelect.value ? Number(clientSelect.value) : null;
       const clientName = clientSelect.options[clientSelect.selectedIndex]?.getAttribute("data-name") || "";
-
-      if (!clientName) {
-        showAlert("يرجى اختيار زبون أولاً", "err");
-        return;
-      }
+      if (!clientName) return showAlert("يرجى اختيار زبون أولاً", "err");
 
       const items = [];
       let total = 0;
@@ -673,34 +749,35 @@
           items.push({ product_id: prodId, name: prodName, qty, price, line_total: lineTotal });
         }
       }
-
-      if (!items.length) {
-        showAlert("يرجى إضافة صنف واحد على الأقل بكمية صحيحة", "err");
-        return;
-      }
+      if (!items.length) return showAlert("أضف صنفاً واحداً على الأقل", "err");
 
       const paid = Number(document.getElementById("orderPaid").value || 0);
       const remaining = Math.max(0, total - paid);
-      const notes = document.getElementById("orderNotes").value.trim();
 
       try {
-        await apiRequest("orders", "POST", {
-          client_id: clientId,
-          client_name: clientName,
-          items,
-          total,
-          paid,
-          remaining,
-          notes
+        await apiRequest("/orders", {
+          method: "POST",
+          headers: { "Prefer": "return=representation" },
+          body: JSON.stringify({
+            client_id: clientId,
+            client_name: clientName,
+            items,
+            total,
+            paid,
+            remaining,
+            notes: document.getElementById("orderNotes").value.trim()
+          })
         });
 
-        // خصم الكميات من المخزون تلقائياً
         for (const item of items) {
           if (item.product_id) {
             const prod = state.products.find(p => Number(p.id) === Number(item.product_id));
             if (prod) {
               const newStock = Math.max(0, Number(prod.stock || 0) - Number(item.qty || 0));
-              await apiRequest("products", "PATCH", { stock: newStock }, `?id=eq.${prod.id}`);
+              await apiRequest(`/products?id=eq.${prod.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({ stock: newStock })
+              });
             }
           }
         }
@@ -708,38 +785,42 @@
         document.getElementById("orderItemsContainer").innerHTML = "";
         document.getElementById("orderPaid").value = "0";
         document.getElementById("orderNotes").value = "";
-        showAlert("تم إنشاء الوصل وتحديث المخزون بنجاح");
-        await loadAllData();
+        showAlert("تم حفظ الوصل وتحديث المخزون في Neon");
+        await loadAllFromNeon();
       } catch (err) {
-        showAlert("خطأ أثناء حفظ الوصل: " + err.message, "err");
+        showAlert(err.message, "err");
       }
     }
 
     async function createExpense(e) {
       e.preventDefault();
       try {
-        await apiRequest("expenses", "POST", {
-          title: document.getElementById("expTitle").value.trim(),
-          amount: Number(document.getElementById("expAmount").value || 0),
-          category: document.getElementById("expCategory").value.trim() || "تشغيل",
-          notes: document.getElementById("expNotes").value.trim()
+        await apiRequest("/expenses", {
+          method: "POST",
+          headers: { "Prefer": "return=representation" },
+          body: JSON.stringify({
+            title: document.getElementById("expTitle").value.trim(),
+            amount: Number(document.getElementById("expAmount").value || 0),
+            category: document.getElementById("expCategory").value.trim() || "تشغيل",
+            notes: document.getElementById("expNotes").value.trim()
+          })
         });
         e.target.reset();
-        showAlert("تم حفظ المصروف بنجاح");
-        await loadAllData();
+        showAlert("تم حفظ المصروف في Neon");
+        await loadAllFromNeon();
       } catch (err) {
-        showAlert("خطأ أثناء حفظ المصروف: " + err.message, "err");
+        showAlert(err.message, "err");
       }
     }
 
-    async function deleteRow(table, id) {
+    async function deleteRecord(table, id) {
       if (!confirm("هل أنت متأكد من الحذف؟")) return;
       try {
-        await apiRequest(table, "DELETE", null, `?id=eq.${id}`);
-        showAlert("تم الحذف بنجاح");
-        await loadAllData();
+        await apiRequest(`/${table}?id=eq.${id}`, { method: "DELETE" });
+        showAlert("تم الحذف من Neon");
+        await loadAllFromNeon();
       } catch (err) {
-        showAlert("خطأ أثناء الحذف: " + err.message, "err");
+        showAlert(err.message, "err");
       }
     }
 
@@ -751,7 +832,11 @@
         .replace(/"/g, "&quot;");
     }
 
-    loadAllData();
+    if (authToken) {
+      loadAllFromNeon();
+    } else {
+      setAuthUi(false);
+    }
   </script>
 </body>
 </html>
