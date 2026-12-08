@@ -96,7 +96,6 @@ app.get('/sw.js', (req, res) => {
     `);
 });
 
-// المحلات والزبائن
 app.get('/api/clients', async (req, res) => {
     try {
         const result = await pool.query('SELECT * FROM clients ORDER BY id ASC');
@@ -144,7 +143,6 @@ app.delete('/api/clients/:id', async (req, res) => {
     }
 });
 
-// المنتجات والمخزون
 app.get('/api/products', async (req, res) => {
     try {
         const result = await pool.query('SELECT * FROM products ORDER BY id ASC');
@@ -211,7 +209,6 @@ app.delete('/api/products/:id', async (req, res) => {
     }
 });
 
-// الوصولات والمصاريف والديون
 app.get('/api/orders', async (req, res) => {
     try {
         const result = await pool.query('SELECT * FROM orders ORDER BY id ASC');
@@ -357,7 +354,6 @@ app.get('*', (req, res) => {
 
             <main class="p-3 md:p-6 space-y-4 md:space-y-6">
                 
-                <!-- 1. قسم كتابة الوصل -->
                 <div id="v-orders" class="sec space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div id="profit-card" class="bg-emerald-700 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between transition">
@@ -435,7 +431,6 @@ app.get('*', (req, res) => {
                     </div>
                 </div>
 
-                <!-- 1.5 قسم المصاريف اليومية -->
                 <div id="v-expenses" class="sec space-y-4 hidden">
                     <div class="flex justify-between items-center">
                         <div>
@@ -459,7 +454,6 @@ app.get('*', (req, res) => {
                     </div>
                 </div>
 
-                <!-- 2. الأرشيف والأرباح -->
                 <div id="v-archive" class="sec space-y-4 hidden">
                     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                         <h3 class="text-lg md:text-xl font-bold">أرشيف الوصولات والأرباح</h3>
@@ -484,7 +478,6 @@ app.get('*', (req, res) => {
                     </div>
                 </div>
 
-                <!-- 3. المنتجات والمخزون -->
                 <div id="v-products" class="sec space-y-4 hidden">
                     <div class="flex justify-between items-center">
                         <div>
@@ -511,7 +504,6 @@ app.get('*', (req, res) => {
                     </div>
                 </div>
 
-                <!-- 4. ديون المحلات -->
                 <div id="v-debts" class="sec space-y-4 hidden">
                     <div class="flex justify-between items-center">
                         <div>
@@ -534,7 +526,6 @@ app.get('*', (req, res) => {
                     </div>
                 </div>
 
-                <!-- 5. المحلات -->
                 <div id="v-clients" class="sec space-y-4 hidden">
                     <div class="flex justify-between items-center">
                         <h3 class="text-lg md:text-xl font-bold">المحلات والزبائن</h3>
@@ -558,7 +549,6 @@ app.get('*', (req, res) => {
         </div>
     </div>
 
-    <!-- نافذة تسجيل مصروف -->
     <div id="m-expense" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
         <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
             <h3 class="text-base font-bold text-rose-700">💸 تسجيل مصروف يومي جديد</h3>
@@ -577,7 +567,6 @@ app.get('*', (req, res) => {
         </div>
     </div>
 
-    <!-- نافذة محل -->
     <div id="m-client" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
         <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
             <h3 id="mt-client" class="text-base font-bold">إضافة محل جديد</h3>
@@ -591,7 +580,6 @@ app.get('*', (req, res) => {
         </div>
     </div>
 
-    <!-- نافذة منتج -->
     <div id="m-product" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
         <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
             <h3 id="mt-product" class="text-base font-bold">إضافة منتوج جديد للمخزون</h3>
@@ -625,7 +613,6 @@ app.get('*', (req, res) => {
         </div>
     </div>
 
-    <!-- نافذة تسديد الدين -->
     <div id="m-pay-debt" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
             <h3 class="text-base font-bold text-slate-800">تسديد جزء أو كل الدين</h3>
@@ -641,7 +628,6 @@ app.get('*', (req, res) => {
         </div>
     </div>
 
-    <!-- نافذة الكاميرا -->
     <div id="m-scanner" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 text-center shadow-xl">
             <h3 class="font-bold text-sm text-slate-700">امسح الكود بار بالكاميرا</h3>
@@ -1087,200 +1073,3 @@ app.get('*', (req, res) => {
             let payAmount = parseFloat(document.getElementById('debt-pay-amount').value) || 0;
             if(payAmount <= 0) { alert('الرجاء إدخال مبلغ صحيح للتسديد!'); return; }
             let targetOrders = ords.filter(o => o.client_name === selectedDebtClient && ((o.total_price || 0) - (o.paid_amount || 0)) > 0);
-            if(targetOrders.length === 0) {
-                alert('لا توجد ديون مسجلة لهذا المحل!');
-                cm('pay-debt');
-                return;
-            }
-            let remainingToPay = payAmount;
-            try {
-                for(let ord of targetOrders) {
-                    if(remainingToPay <= 0) break;
-                    let currentDebtOnOrder = (ord.total_price || 0) - (ord.paid_amount || 0);
-                    let amountToApply = Math.min(remainingToPay, currentDebtOnOrder);
-                    let newPaidAmount = (ord.paid_amount || 0) + amountToApply;
-                    await api(\`/api/orders/\${ord.id}\`, {
-                        method: 'PUT',
-                        body: JSON.stringify({ paid_amount: newPaidAmount })
-                    });
-                    remainingToPay -= amountToApply;
-                }
-                cm('pay-debt');
-                alert('تم تسجيل عملية التسديد بنجاح ✅');
-                await loadData();
-            } catch (e) {
-                alert('خطأ أثناء تحديث السداد: ' + e.message);
-            }
-        };
-
-        window.svClient = async function() {
-            let name = document.getElementById('c-name').value;
-            let ph = document.getElementById('c-ph').value;
-            let ad = document.getElementById('c-ad').value;
-            if(!name) { alert('أدخل اسم المحل'); return; }
-            if(eCID) {
-                await api(\`/api/clients/\${eCID}\`, { method: 'PUT', body: JSON.stringify({ name, ph, ad }) });
-            } else {
-                await api('/api/clients', { method: 'POST', body: JSON.stringify({ name, ph, ad }) });
-            }
-            cm('client');
-            loadData();
-        };
-
-        window.edCl = function(id, name, ph, ad) {
-            eCID = id;
-            document.getElementById('mt-client').innerText = "تعديل بيانات المحل";
-            document.getElementById('c-name').value = name;
-            document.getElementById('c-ph').value = ph;
-            document.getElementById('c-ad').value = ad;
-            om('client');
-        };
-
-        window.delCl = async function(id) {
-            if(confirm('هل أنت متأكد من حذف هذا المحل؟')) {
-                await api(\`/api/clients/\${id}\`, { method: 'DELETE' });
-                loadData();
-            }
-        };
-
-        window.svProduct = async function() {
-            let name = document.getElementById('p-name').value;
-            let bc = document.getElementById('p-bc').value;
-            let buy_price = parseFloat(document.getElementById('p-buy').value) || 0;
-            let sel = parseFloat(document.getElementById('p-sel').value) || 0;
-            let stock = parseFloat(document.getElementById('p-stock').value) || 0;
-            let exp = document.getElementById('p-exp').value;
-            if(!name) { alert('أدخل اسم المنتوج'); return; }
-            if(ePID) {
-                await api(\`/api/products/\${ePID}\`, { method: 'PUT', body: JSON.stringify({ name, bc, buy_price, sel, stock, exp }) });
-            } else {
-                await api('/api/products', { method: 'POST', body: JSON.stringify({ name, bc, buy_price, sel, stock, exp }) });
-            }
-            cm('product');
-            loadData();
-        };
-
-        window.edPr = function(id, name, bc, buy_price, sel, stock, exp) {
-            ePID = id;
-            document.getElementById('mt-product').innerText = "تعديل المنتوج والمخزون";
-            document.getElementById('p-name').value = name;
-            document.getElementById('p-bc').value = bc;
-            document.getElementById('p-buy').value = buy_price;
-            document.getElementById('p-sel').value = sel;
-            document.getElementById('p-stock').value = stock;
-            document.getElementById('p-exp').value = exp;
-            om('product');
-        };
-
-        window.delPr = async function(id) {
-            if(confirm('هل أنت متأكد من حذف هذا المنتوج؟')) {
-                await api(\`/api/products/\${id}\`, { method: 'DELETE' });
-                loadData();
-            }
-        };
-
-        window.delOr = async function(id) {
-            if(confirm('هل أنت متأكد من حذف هذا الوصل نهائياً؟')) {
-                await api(\`/api/orders/\${id}\`, { method: 'DELETE' });
-                loadData();
-            }
-        };
-
-        window.filArchive = function() {
-            let q = document.getElementById('srch-archive').value.toLowerCase();
-            let filtered = ords.filter(o => (o.client_name && o.client_name.toLowerCase().includes(q)) || (o.did && o.did.toString().includes(q)));
-            rOrds(filtered);
-        };
-
-        window.prn = function(o) {
-            let debt = Math.max(0, (o.total_price || 0) - (o.paid_amount || 0));
-            let w = window.open('', '_blank');
-            w.document.write(\`
-                <html lang="ar" dir="rtl">
-                <head>
-                    <title>وصل توزيع - #OL-\${o.did}</title>
-                    <style>
-                        body { font-family: 'Cairo', sans-serif; padding: 20px; color: #111; max-width: 400px; margin: auto; }
-                        .center { text-align: center; }
-                        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-                        th, td { border-bottom: 1px solid #ddd; padding: 8px; text-align: right; font-size: 12px; }
-                        .bold { font-weight: bold; }
-                    </style>
-                </head>
-                <body>
-                    <div class="center">
-                        <h2>🫒 مؤسسة توزيع الزيتون ومشتقاته</h2>
-                        <hr>
-                    </div>
-                    <p class="bold">رقم الوصل: #OL-\${o.did}</p>
-                    <p class="bold">التاريخ: \${o.created_at}</p>
-                    <p class="bold">المحل التجاري: \${o.client_name}</p>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>المنتوج</th>
-                                <th>الكمية</th>
-                                <th>السعر</th>
-                                <th>المجموع</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            \${(o.items || []).map(i => \`<tr><td>\${i.name}</td><td>\${i.qty}</td><td>\${i.price} دج</td><td>\${(i.qty * i.price).toFixed(2)} دج</td></tr>\`).join('')}
-                        </tbody>
-                    </table>
-                    <div style="margin-top: 15px; font-size: 13px;">
-                        <p>الإجمالي: <span class="bold">\${o.total_price} دج</span></p>
-                        <p>المدفوع كاش: <span class="bold">\${o.paid_amount} دج</span></p>
-                        <p style="color: red;">الباقي (دين): <span class="bold">\${debt.toFixed(2)} دج</span></p>
-                    </div>
-                    <div class="center" style="margin-top: 30px; font-size: 11px;">
-                        <p>شكراً لتعاملكم معنا!</p>
-                    </div>
-                    <script>window.print();<\\/script>
-                </body>
-                </html>
-            \`);
-            w.document.close();
-        };
-
-        window.startScanner = function(target) {
-            scanTarget = target;
-            om('scanner');
-            html5QrcodeScanner = new Html5Qrcode("interactive");
-            html5QrcodeScanner.start(
-                { facingMode: "environment" },
-                { fps: 10, qrbox: { width: 250, height: 150 } },
-                (decodedText) => {
-                    stopScanner();
-                    if(scanTarget === 'product') {
-                        document.getElementById('p-bc').value = decodedText;
-                    } else if(scanTarget === 'order') {
-                        let prd = prds.find(p => p.bc === decodedText);
-                        if(prd) addRow({ name: prd.name, qty: 1, price: prd.sel });
-                        else alert('لم يتم العثور على أي منتوج بهذا الباركود: ' + decodedText);
-                    }
-                },
-                () => {}
-            ).catch((err) => { alert("تعذر تشغيل الكاميرا: " + err); cm('scanner'); });
-        };
-
-        window.stopScanner = function() {
-            if(html5QrcodeScanner) {
-                html5QrcodeScanner.stop().then(() => cm('scanner')).catch(() => cm('scanner'));
-            } else {
-                cm('scanner');
-            }
-        };
-    </script>
-</body>
-</html>`);
-});
-
-initDatabase()
-    .then(() => {
-        app.listen(PORT, () => console.log(\`✅ نظام توزيع الزيتون ومشتقاته يعمل على المنفذ \${PORT}\`));
-    })
-    .catch((err) => {
-        console.error('❌ خطأ أثناء تهيئة قاعدة بيانات Neon:', err);
-        app.listen(PORT, () => console.log(\`⚠️ الخادم يعمل على المنفذ \${PORT}\`));
-    });
