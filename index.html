@@ -1,1075 +1,459 @@
-require('dotenv').config();
-const express = require('express');
-const cors = require('cors');
-const { Pool } = require('pg');
+HTML
 
-const app = express();
-const PORT = process.env.PORT || 3000;
 
-const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }
-});
-
-app.use(cors());
-app.use(express.json({ limit: '15mb' }));
-
-const EXPENSE_MARKER = '__EXPENSE__';
-
-async function initDatabase() {
-    if (!process.env.DATABASE_URL) return;
-
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS clients (
-            id SERIAL PRIMARY KEY,
-            name TEXT NOT NULL,
-            ph TEXT DEFAULT '',
-            ad TEXT DEFAULT '',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS products (
-            id SERIAL PRIMARY KEY,
-            name TEXT NOT NULL,
-            bc TEXT DEFAULT '',
-            buy_price NUMERIC(12, 2) DEFAULT 0,
-            sel NUMERIC(12, 2) DEFAULT 0,
-            stock NUMERIC(12, 2) DEFAULT 0,
-            exp TEXT DEFAULT '',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS orders (
-            id SERIAL PRIMARY KEY,
-            did INTEGER NOT NULL,
-            client_name TEXT NOT NULL,
-            items JSONB DEFAULT '[]'::jsonb,
-            total_price NUMERIC(12, 2) DEFAULT 0,
-            paid_amount NUMERIC(12, 2) DEFAULT 0,
-            created_at TEXT NOT NULL
-        );
-    `);
-}
-
-const mapClientRow = (r) => ({
-    id: r.id,
-    name: r.name || '',
-    ph: r.ph || '',
-    ad: r.ad || ''
-});
-
-const mapProductRow = (r) => ({
-    id: r.id,
-    name: r.name || '',
-    bc: r.bc || '',
-    buy_price: Number(r.buy_price) || 0,
-    sel: Number(r.sel) || 0,
-    stock: Number(r.stock) || 0,
-    exp: r.exp || ''
-});
-
-const mapOrderRow = (r) => ({
-    id: r.id,
-    did: Number(r.did) || 0,
-    client_name: r.client_name || '',
-    items: Array.isArray(r.items) ? r.items : [],
-    total_price: Number(r.total_price) || 0,
-    paid_amount: Number(r.paid_amount) || 0,
-    created_at: r.created_at || ''
-});
-
-app.get('/sw.js', (req, res) => {
-    res.type('application/javascript').send(`
-        const CACHE_NAME = 'olive-neon-pwa-v1';
-        self.addEventListener('install', (e) => {
-            e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(['/'])).catch(() => {}));
-            self.skipWaiting();
-        });
-        self.addEventListener('activate', (e) => {
-            e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))));
-            self.clients.claim();
-        });
-        self.addEventListener('fetch', (e) => {
-            if (e.request.method !== 'GET' || new URL(e.request.url).pathname.startsWith('/api/')) return;
-            e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-        });
-    `);
-});
-
-app.get('/api/clients', async (req, res) => {
-    try {
-        const result = await pool.query('SELECT * FROM clients ORDER BY id ASC');
-        res.json(result.rows.map(mapClientRow));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.post('/api/clients', async (req, res) => {
-    try {
-        const { name, ph = '', ad = '' } = req.body;
-        if (!name || !String(name).trim()) return res.status(400).json({ error: 'اسم المحل مطلوب' });
-        const result = await pool.query(
-            'INSERT INTO clients (name, ph, ad) VALUES ($1, $2, $3) RETURNING *',
-            [String(name).trim(), String(ph || ''), String(ad || '')]
-        );
-        res.status(201).json(mapClientRow(result.rows[0]));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.put('/api/clients/:id', async (req, res) => {
-    try {
-        const id = Number(req.params.id);
-        const { name, ph = '', ad = '' } = req.body;
-        const result = await pool.query(
-            'UPDATE clients SET name = $1, ph = $2, ad = $3 WHERE id = $4 RETURNING *',
-            [String(name).trim(), String(ph || ''), String(ad || ''), id]
-        );
-        if (result.rows.length === 0) return res.status(404).json({ error: 'المحل غير موجود' });
-        res.json(mapClientRow(result.rows[0]));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.delete('/api/clients/:id', async (req, res) => {
-    try {
-        await pool.query('DELETE FROM clients WHERE id = $1', [Number(req.params.id)]);
-        res.json({ ok: true });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.get('/api/products', async (req, res) => {
-    try {
-        const result = await pool.query('SELECT * FROM products ORDER BY id ASC');
-        res.json(result.rows.map(mapProductRow));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.post('/api/products', async (req, res) => {
-    try {
-        const { name, bc = '', buy_price = 0, sel = 0, stock = 0, exp = '' } = req.body;
-        if (!name || !String(name).trim()) return res.status(400).json({ error: 'اسم المنتوج مطلوب' });
-        const result = await pool.query(
-            'INSERT INTO products (name, bc, buy_price, sel, stock, exp) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-            [
-                String(name).trim(),
-                String(bc || ''),
-                Number(buy_price) || 0,
-                Number(sel) || 0,
-                Number(stock) || 0,
-                String(exp || '')
-            ]
-        );
-        res.status(201).json(mapProductRow(result.rows[0]));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.put('/api/products/:id', async (req, res) => {
-    try {
-        const id = Number(req.params.id);
-        const currentRes = await pool.query('SELECT * FROM products WHERE id = $1', [id]);
-        if (currentRes.rows.length === 0) return res.status(404).json({ error: 'المنتوج غير موجود' });
-        const cur = currentRes.rows[0];
-
-        const result = await pool.query(
-            `UPDATE products
-             SET name = $1, bc = $2, buy_price = $3, sel = $4, stock = $5, exp = $6
-             WHERE id = $7 RETURNING *`,
-            [
-                req.body.name !== undefined ? String(req.body.name).trim() : cur.name,
-                req.body.bc !== undefined ? String(req.body.bc) : cur.bc,
-                req.body.buy_price !== undefined ? Number(req.body.buy_price) || 0 : Number(cur.buy_price) || 0,
-                req.body.sel !== undefined ? Number(req.body.sel) || 0 : Number(cur.sel) || 0,
-                req.body.stock !== undefined ? Number(req.body.stock) || 0 : Number(cur.stock) || 0,
-                req.body.exp !== undefined ? String(req.body.exp) : cur.exp,
-                id
-            ]
-        );
-        res.json(mapProductRow(result.rows[0]));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.delete('/api/products/:id', async (req, res) => {
-    try {
-        await pool.query('DELETE FROM products WHERE id = $1', [Number(req.params.id)]);
-        res.json({ ok: true });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.get('/api/orders', async (req, res) => {
-    try {
-        const result = await pool.query('SELECT * FROM orders ORDER BY id ASC');
-        res.json(result.rows.map(mapOrderRow));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.post('/api/orders', async (req, res) => {
-    try {
-        const { did, client_name, items = [], total_price = 0, paid_amount = 0, created_at } = req.body;
-        if (!client_name) return res.status(400).json({ error: 'البيان مطلوب' });
-
-        const orderNo = Number(did) || Math.floor(1000 + Math.random() * 9000);
-        const totalNum = Number(total_price) || 0;
-        const paidNum = Number(paid_amount) || 0;
-        const safeItems = Array.isArray(items) ? items : [];
-        const stamp = created_at || new Date().toISOString();
-
-        const insertRes = await pool.query(
-            `INSERT INTO orders (did, client_name, items, total_price, paid_amount, created_at)
-             VALUES ($1, $2, $3::jsonb, $4, $5, $6) RETURNING *`,
-            [orderNo, String(client_name), JSON.stringify(safeItems), totalNum, paidNum, String(stamp)]
-        );
-
-        if (String(client_name) !== EXPENSE_MARKER) {
-            for (const row of safeItems) {
-                if (!row || !row.name) continue;
-                const qtyUsed = Number(row.qty) || 0;
-                if (qtyUsed > 0) {
-                    const prdRes = await pool.query('SELECT id, stock FROM products WHERE name = $1', [row.name]);
-                    if (prdRes.rows.length > 0) {
-                        const prd = prdRes.rows[0];
-                        const nextStock = Math.max(0, (Number(prd.stock) || 0) - qtyUsed);
-                        await pool.query('UPDATE products SET stock = $1 WHERE id = $2', [nextStock, prd.id]);
-                    }
-                }
-            }
-        }
-
-        res.status(201).json(mapOrderRow(insertRes.rows[0]));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.put('/api/orders/:id', async (req, res) => {
-    try {
-        const id = Number(req.params.id);
-        const currentRes = await pool.query('SELECT * FROM orders WHERE id = $1', [id]);
-        if (currentRes.rows.length === 0) return res.status(404).json({ error: 'الوصل غير موجود' });
-        const cur = currentRes.rows[0];
-
-        const result = await pool.query(
-            `UPDATE orders
-             SET client_name = $1, items = $2::jsonb, total_price = $3, paid_amount = $4
-             WHERE id = $5 RETURNING *`,
-            [
-                req.body.client_name !== undefined ? String(req.body.client_name) : cur.client_name,
-                req.body.items !== undefined ? JSON.stringify(req.body.items) : JSON.stringify(cur.items || []),
-                req.body.total_price !== undefined ? Number(req.body.total_price) || 0 : Number(cur.total_price) || 0,
-                req.body.paid_amount !== undefined ? Number(req.body.paid_amount) || 0 : Number(cur.paid_amount) || 0,
-                id
-            ]
-        );
-        res.json(mapOrderRow(result.rows[0]));
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.delete('/api/orders/:id', async (req, res) => {
-    try {
-        await pool.query('DELETE FROM orders WHERE id = $1', [Number(req.params.id)]);
-        res.json({ ok: true });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
-app.get('*', (req, res) => {
-    res.type('html').send(`<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>نظام توزيع الزيتون ومشتقاته Pro - إدارة الديون والمخزون والأرباح</title>
-
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="توزيع الزيتون ومشتقاته">
-    <meta name="theme-color" content="#1c2617">
-    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/135/135620.png">
-    <link rel="manifest" href='data:application/manifest+json,{"name":"نظام توزيع الزيتون ومشتقاته Pro","short_name":"توزيع الزيتون","start_url":".","display":"standalone","background_color":"#1c2617","theme_color":"#4d7c0f","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/135/135620.png","sizes":"512x512","type":"image/png"}]}'>
-
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/html5-qrcode"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Cairo', sans-serif; }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام بائع الزيتون ومشتقاته - Supabase</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Cairo', sans-serif; }
+  </style>
 </head>
-<body class="bg-stone-100 text-slate-800">
-    <div class="flex flex-col md:flex-row min-h-screen">
-        
-        <aside class="w-full md:w-64 bg-[#1c2617] text-white flex flex-col justify-between p-4 sticky top-0 z-40 shadow-md">
-            <div class="space-y-4 md:space-y-6">
-                <div class="flex items-center justify-between md:justify-start gap-3 px-2">
-                    <div class="flex items-center gap-2.5">
-                        <span class="text-2xl md:text-3xl">🫒</span>
-                        <div>
-                            <h1 class="font-bold text-lime-400 text-xs md:text-sm">توزيع الزيتون ومشتقاته</h1>
-                            <p class="text-[9px] md:text-[10px] text-stone-300">متصل بقاعدة Neon ☁️</p>
-                        </div>
-                    </div>
-                    <button type="button" id="btn-install-mobile" onclick="installPWA()" class="hidden md:hidden text-xs bg-lime-600 text-white font-bold px-2.5 py-1 rounded-lg shadow">📲 تثبيت</button>
-                </div>
-                
-                <nav class="flex md:flex-col gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-none">
-                    <button type="button" onclick="st('orders')" id="nav-orders" class="whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm bg-lime-700 text-white flex items-center gap-2 flex-shrink-0">🛒 <span>وصل جديد</span></button>
-                    <button type="button" onclick="st('expenses')" id="nav-expenses" class="whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm text-stone-300 hover:bg-stone-800 flex items-center gap-2 flex-shrink-0">💸 <span>المصاريف اليومية</span></button>
-                    <button type="button" onclick="st('archive')" id="nav-archive" class="whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm text-stone-300 hover:bg-stone-800 flex items-center gap-2 flex-shrink-0">📂 <span>الأرشيف والأرباح</span></button>
-                    <button type="button" onclick="st('products')" id="nav-products" class="whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm text-stone-300 hover:bg-stone-800 flex items-center gap-2 flex-shrink-0">🏷️ <span>المنتجات والمخزون</span></button>
-                    <button type="button" onclick="st('debts')" id="nav-debts" class="whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm text-stone-300 hover:bg-stone-800 flex items-center gap-2 flex-shrink-0">💳 <span>ديون المحلات</span></button>
-                    <button type="button" onclick="st('clients')" id="nav-clients" class="whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm text-stone-300 hover:bg-stone-800 flex items-center gap-2 flex-shrink-0">🏪 <span>المحلات</span></button>
-                </nav>
-            </div>
-            <div class="hidden md:flex flex-col gap-2 border-t border-stone-800 pt-3">
-                <button type="button" id="btn-install-desktop" onclick="installPWA()" class="hidden w-full bg-lime-600 hover:bg-lime-500 text-white py-2 rounded-xl text-xs font-bold transition">📲 تثبيت التطبيق على الجهاز</button>
-                <div class="text-xs text-stone-400 text-center">مؤسسة توزيع الزيتون ومشتقاته</div>
-            </div>
-        </aside>
+<body class="bg-stone-100 text-slate-800 min-h-screen">
+  <div class="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
 
-        <div class="flex-1 flex flex-col min-w-0">
-            <header class="bg-white shadow-sm border-b h-14 md:h-16 flex items-center justify-between px-4 md:px-6">
-                <h2 id="page-title" class="text-base md:text-lg font-bold text-slate-700">كتابة وصل جديد</h2>
-                <div class="flex items-center gap-2">
-                    <span class="text-xs bg-lime-50 text-lime-800 border border-lime-200 px-2.5 py-1 rounded-full font-bold">Neon PostgreSQL ☁️</span>
-                </div>
-            </header>
-
-            <main class="p-3 md:p-6 space-y-4 md:space-y-6">
-                
-                <div id="v-orders" class="sec space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div id="profit-card" class="bg-emerald-700 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between transition">
-                            <div>
-                                <span class="text-xs opacity-90 font-bold block">صافي أرباح اليوم 📈</span>
-                                <span id="stat-today-profit" class="text-2xl font-bold font-mono" style="direction: ltr; display: inline-block;">0.00 DZD</span>
-                            </div>
-                            <span class="text-3xl">💰</span>
-                        </div>
-                        <div class="bg-rose-600 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between cursor-pointer hover:bg-rose-700 transition" onclick="om('expense')">
-                            <div>
-                                <span class="text-xs opacity-90 font-bold block">مصاريف اليوم (- خصم) 💸</span>
-                                <span id="stat-today-expenses" class="text-2xl font-bold font-mono" style="direction: ltr; display: inline-block;">0.00 DZD</span>
-                                <span class="text-[10px] underline block mt-0.5">+ اضغط لتسجيل مصروف سريع</span>
-                            </div>
-                            <span class="text-3xl">🧾</span>
-                        </div>
-                        <div class="bg-amber-600 text-white p-4 rounded-2xl shadow-sm flex items-center justify-between">
-                            <div>
-                                <span class="text-xs opacity-90 font-bold block">مبيعات اليوم الإجمالية 🛒</span>
-                                <span id="stat-today-sales" class="text-2xl font-bold font-mono" style="direction: ltr; display: inline-block;">0.00 DZD</span>
-                            </div>
-                            <span class="text-3xl">🫒</span>
-                        </div>
-                    </div>
-
-                    <div class="bg-white p-4 md:p-6 rounded-2xl shadow-sm border space-y-4">
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">اختر المحل التجاري أو الزبون:</label>
-                                <select id="o-client" class="w-full border p-2.5 md:p-3 rounded-xl text-xs md:text-sm bg-slate-50 outline-none focus:ring-2 focus:ring-lime-600">
-                                    <option value="">اختر المحل...</option>
-                                </select>
-                            </div>
-                            <div class="flex items-end">
-                                <button type="button" onclick="startScanner('order')" class="w-full md:w-auto bg-slate-800 text-white px-4 py-2.5 rounded-xl text-xs md:text-sm font-bold flex items-center justify-center gap-2 hover:bg-slate-700">
-                                    📷 مسح باركود عبوة / منتج
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="border-t border-b py-3 space-y-3">
-                            <div class="flex justify-between items-center">
-                                <span class="font-bold text-xs md:text-sm">تفاصيل السلع (الزيتون، زيت الزيتون والمشتقات):</span>
-                                <button type="button" onclick="addRow()" class="bg-[#1c2617] text-white px-3 py-1.5 rounded-lg text-xs font-bold">+ إضافة منتج</button>
-                            </div>
-                            <div id="o-rows" class="space-y-2"></div>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-stone-50 p-3 rounded-xl border">
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">إجمالي الوصل:</label>
-                                <span id="o-tot" class="text-lg font-bold text-slate-800 font-mono block" style="direction: ltr; text-align: right;">0.00 DZD</span>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-600 mb-1">المبلغ المدفوع كاش (DZD):</label>
-                                <input type="number" step="any" id="o-paid" oninput="calc()" placeholder="0.00" class="w-full border p-2 rounded-lg text-xs md:text-sm font-mono bg-white" style="direction: ltr; text-align: right;">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-red-600 mb-1">الباقي (دين على المحل):</label>
-                                <span id="o-debt" class="text-lg font-bold text-red-600 font-mono block" style="direction: ltr; text-align: right;">0.00 DZD</span>
-                            </div>
-                        </div>
-
-                        <div class="flex justify-between items-center text-xs text-slate-500">
-                            <span>التاريخ والوقت:</span>
-                            <span id="current-time-display" class="font-mono font-bold text-slate-700" style="direction: ltr;">--/--/---- --:--</span>
-                        </div>
-
-                        <div class="flex flex-col sm:flex-row justify-end gap-2 pt-2">
-                            <button type="button" onclick="clearOrderForm()" class="w-full sm:w-auto bg-slate-200 text-slate-700 px-4 py-2.5 rounded-xl text-xs md:text-sm font-bold">إلغاء</button>
-                            <button type="button" onclick="svOrder(false)" class="w-full sm:w-auto bg-lime-700 text-white px-5 py-2.5 rounded-xl text-xs md:text-sm font-bold hover:bg-lime-800">💾 حفظ الوصل والخصم من المخزون</button>
-                            <button type="button" onclick="svOrder(true)" class="w-full sm:w-auto bg-emerald-600 text-white px-5 py-2.5 rounded-xl text-xs md:text-sm font-bold hover:bg-emerald-700">🖨️ حفظ وطباعة الوصل</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div id="v-expenses" class="sec space-y-4 hidden">
-                    <div class="flex justify-between items-center">
-                        <div>
-                            <h3 class="text-lg md:text-xl font-bold">سجل المصاريف والتكاليف اليومية</h3>
-                            <p class="text-xs text-slate-500">يتم خصم هذه المصاريف تلقائياً من أرباح اليوم الصافية ومزامنتها مع Neon</p>
-                        </div>
-                        <button type="button" onclick="om('expense')" class="bg-rose-600 text-white px-4 py-2 rounded-xl text-xs md:text-sm font-bold hover:bg-rose-700">+ تسجيل مصروف جديد</button>
-                    </div>
-                    <div class="bg-white rounded-2xl shadow-sm border overflow-x-auto">
-                        <table class="w-full text-right border-collapse min-w-[550px]">
-                            <thead>
-                                <tr class="bg-stone-50 border-b text-xs text-slate-500 uppercase">
-                                    <th class="p-3">التاريخ والوقت</th>
-                                    <th class="p-3">بيان المصروف (السبب)</th>
-                                    <th class="p-3">المبلغ المخصوم</th>
-                                    <th class="p-3 text-center">إجراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tb-expenses" class="divide-y text-xs md:text-sm"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div id="v-archive" class="sec space-y-4 hidden">
-                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                        <h3 class="text-lg md:text-xl font-bold">أرشيف الوصولات والأرباح</h3>
-                        <input type="text" id="srch-archive" oninput="filArchive()" placeholder="بحث باسم المحل أو رقم الوصل..." class="w-full sm:w-64 border px-3 py-2 rounded-xl text-xs md:text-sm outline-none bg-white">
-                    </div>
-                    <div class="bg-white rounded-2xl shadow-sm border overflow-x-auto">
-                        <table class="w-full text-right border-collapse min-w-[700px]">
-                            <thead>
-                                <tr class="bg-stone-50 border-b text-xs text-slate-500 uppercase">
-                                    <th class="p-3">رقم الوصل</th>
-                                    <th class="p-3">التاريخ</th>
-                                    <th class="p-3">المحل</th>
-                                    <th class="p-3">الإجمالي</th>
-                                    <th class="p-3">المدفوع</th>
-                                    <th class="p-3">الدّين</th>
-                                    <th class="p-3">ربح الوصل</th>
-                                    <th class="p-3 text-center">الإجراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tb-orders" class="divide-y text-xs md:text-sm"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div id="v-products" class="sec space-y-4 hidden">
-                    <div class="flex justify-between items-center">
-                        <div>
-                            <h3 class="text-lg md:text-xl font-bold">إدارة منتجات الزيتون ومشتقاته</h3>
-                            <p class="text-xs text-slate-500">متابعة أسعار الشراء والبيع والكميات المتبقية (بالكيلوغرام، اللتر، أو العبوة)</p>
-                        </div>
-                        <button type="button" onclick="om('product')" class="bg-lime-700 text-white px-3 py-2 rounded-xl text-xs md:text-sm font-bold hover:bg-lime-800">+ منتج جديد</button>
-                    </div>
-                    <div class="bg-white rounded-2xl shadow-sm border overflow-x-auto">
-                        <table class="w-full text-right border-collapse min-w-[650px]">
-                            <thead>
-                                <tr class="bg-stone-50 border-b text-xs text-slate-500 uppercase">
-                                    <th class="p-3">اسم المنتوج</th>
-                                    <th class="p-3">الباركود</th>
-                                    <th class="p-3">سعر الشراء / التكلفة</th>
-                                    <th class="p-3">سعر البيع</th>
-                                    <th class="p-3">المخزون المتبقي</th>
-                                    <th class="p-3">تاريخ الصلاحية</th>
-                                    <th class="p-3 text-center">الإجراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tb-products" class="divide-y text-xs md:text-sm"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div id="v-debts" class="sec space-y-4 hidden">
-                    <div class="flex justify-between items-center">
-                        <div>
-                            <h3 class="text-lg md:text-xl font-bold">سجل ديون المحلات التجارية</h3>
-                            <p class="text-xs text-slate-500">متابعة وتسديد المستحقات والديون المتبقية</p>
-                        </div>
-                    </div>
-                    <div class="bg-white rounded-2xl shadow-sm border overflow-x-auto">
-                        <table class="w-full text-right border-collapse min-w-[500px]">
-                            <thead>
-                                <tr class="bg-stone-50 border-b text-xs text-slate-500 uppercase">
-                                    <th class="p-3">اسم المحل</th>
-                                    <th class="p-3">هاتف المحل</th>
-                                    <th class="p-3">إجمالي الديون المتبقية</th>
-                                    <th class="p-3 text-center">تسديد دين / إزالة</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tb-debts" class="divide-y text-xs md:text-sm"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div id="v-clients" class="sec space-y-4 hidden">
-                    <div class="flex justify-between items-center">
-                        <h3 class="text-lg md:text-xl font-bold">المحلات والزبائن</h3>
-                        <button type="button" onclick="om('client')" class="bg-lime-700 text-white px-3 py-2 rounded-xl text-xs md:text-sm font-bold hover:bg-lime-800">+ محل جديد</button>
-                    </div>
-                    <div class="bg-white rounded-2xl shadow-sm border overflow-x-auto">
-                        <table class="w-full text-right border-collapse min-w-[500px]">
-                            <thead>
-                                <tr class="bg-stone-50 border-b text-xs text-slate-500 uppercase">
-                                    <th class="p-3">اسم المحل</th>
-                                    <th class="p-3">هاتف المحل</th>
-                                    <th class="p-3">العنوان</th>
-                                    <th class="p-3 text-center">الإجراءات</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tb-clients" class="divide-y text-xs md:text-sm"></tbody>
-                        </table>
-                    </div>
-                </div>
-            </main>
+    <header class="bg-[#1c2617] text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow">
+      <div class="flex items-center gap-3">
+        <span class="text-3xl">🫒</span>
+        <div>
+          <h1 class="text-lg md:text-xl font-extrabold text-lime-400">نظام بائع الزيتون ومشتقاته</h1>
+          <p class="text-xs text-stone-300">ربط مباشر بقاعدة بيانات Supabase</p>
         </div>
-    </div>
+      </div>
+      <span id="conn-badge" class="text-xs bg-amber-500/20 text-amber-200 border border-amber-400/40 px-3 py-1 rounded-full font-bold">
+        جاري الاتصال...
+      </span>
+    </header>
 
-    <div id="m-expense" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
-            <h3 class="text-base font-bold text-rose-700">💸 تسجيل مصروف يومي جديد</h3>
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">بيان المصروف:</label>
-                <input type="text" id="ex-title" placeholder="مثال: وقود التوصيل، قارورات فارغة، ملح وتوابل..." class="w-full border p-2.5 rounded-xl text-xs md:text-sm">
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">المبلغ (DZD):</label>
-                <input type="number" step="any" id="ex-amount" placeholder="0.00" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono" style="direction: ltr; text-align: right;">
-            </div>
-            <div class="flex justify-end gap-2">
-                <button type="button" onclick="cm('expense')" class="bg-slate-200 px-4 py-2 rounded-xl text-xs font-bold">إلغاء</button>
-                <button type="button" onclick="svExpense()" class="bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-rose-700">خصم من الأرباح وحفظ</button>
-            </div>
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl p-4 border shadow-sm">
+        <p class="text-xs text-slate-500 font-bold">إجمالي المبيعات</p>
+        <p id="stat-sales" class="text-xl font-extrabold text-slate-800 mt-1 font-mono">0.00</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border shadow-sm">
+        <p class="text-xs text-slate-500 font-bold">الديون المستحقة</p>
+        <p id="stat-debts" class="text-xl font-extrabold text-red-600 mt-1 font-mono">0.00</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border shadow-sm">
+        <p class="text-xs text-slate-500 font-bold">المصاريف</p>
+        <p id="stat-expenses" class="text-xl font-extrabold text-rose-600 mt-1 font-mono">0.00</p>
+      </div>
+      <div class="bg-white rounded-2xl p-4 border shadow-sm">
+        <p class="text-xs text-slate-500 font-bold">صافي الربح التقديري</p>
+        <p id="stat-profit" class="text-xl font-extrabold text-emerald-700 mt-1 font-mono">0.00</p>
+      </div>
+    </section>
+
+    <nav class="flex flex-wrap gap-2">
+      <button type="button" onclick="switchTab('order')" id="tab-order" class="tab-btn bg-lime-700 text-white px-4 py-2 rounded-xl text-sm font-bold">وصل بيع جديد</button>
+      <button type="button" onclick="switchTab('products')" id="tab-products" class="tab-btn bg-white text-slate-700 border px-4 py-2 rounded-xl text-sm font-bold">المنتجات والمخزون</button>
+      <button type="button" onclick="switchTab('clients')" id="tab-clients" class="tab-btn bg-white text-slate-700 border px-4 py-2 rounded-xl text-sm font-bold">الزبائن والمحلات</button>
+      <button type="button" onclick="switchTab('expenses')" id="tab-expenses" class="tab-btn bg-white text-slate-700 border px-4 py-2 rounded-xl text-sm font-bold">المصاريف</button>
+      <button type="button" onclick="switchTab('archive')" id="tab-archive" class="tab-btn bg-white text-slate-700 border px-4 py-2 rounded-xl text-sm font-bold">سجل الوصولات</button>
+    </nav>
+
+    <section id="sec-order" class="sec bg-white rounded-2xl p-5 border shadow-sm space-y-4">
+      <h2 class="text-base font-extrabold text-slate-800">إنشاء وصل بيع</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">المحل أو الزبون</label>
+          <select id="order-client" class="w-full border rounded-xl p-2.5 text-sm bg-slate-50"></select>
         </div>
-    </div>
-
-    <div id="m-client" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
-            <h3 id="mt-client" class="text-base font-bold">إضافة محل جديد</h3>
-            <input type="text" id="c-name" placeholder="اسم المحل التجاري أو الزبون" class="w-full border p-2.5 rounded-xl text-xs md:text-sm">
-            <input type="text" id="c-ph" placeholder="رقم هاتف المحل" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono">
-            <input type="text" id="c-ad" placeholder="عنوان المحل" class="w-full border p-2.5 rounded-xl text-xs md:text-sm">
-            <div class="flex justify-end gap-2">
-                <button type="button" onclick="cm('client')" class="bg-slate-200 px-4 py-2 rounded-xl text-xs font-bold">إلغاء</button>
-                <button type="button" onclick="svClient()" class="bg-lime-700 text-white px-4 py-2 rounded-xl text-xs font-bold">حفظ</button>
-            </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">المبلغ المدفوع</label>
+          <input id="order-paid" type="number" step="0.01" min="0" value="0" oninput="recalcOrder()" class="w-full border rounded-xl p-2.5 text-sm font-mono" />
         </div>
-    </div>
+      </div>
 
-    <div id="m-product" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
-            <h3 id="mt-product" class="text-base font-bold">إضافة منتوج جديد للمخزون</h3>
-            <input type="text" id="p-name" placeholder="اسم المنتوج (مثال: زيت زيتون بكر 5 لتر / زيتون أخضر محشي 1 كغ)" class="w-full border p-2.5 rounded-xl text-xs md:text-sm">
-            <div class="flex gap-2">
-                <input type="text" id="p-bc" placeholder="الكود بار (Barcode)" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono">
-                <button type="button" onclick="startScanner('product')" class="bg-slate-800 text-white px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap">📷 مسح</button>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div>
-                    <label class="block text-[10px] font-bold text-slate-500 mb-1">ثمن الشراء / التكلفة:</label>
-                    <input type="number" step="any" id="p-buy" placeholder="سعر الشراء DZD" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono">
-                </div>
-                <div>
-                    <label class="block text-[10px] font-bold text-slate-500 mb-1">ثمن البيع:</label>
-                    <input type="number" step="any" id="p-sel" placeholder="سعر البيع DZD" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono">
-                </div>
-            </div>
-            <div>
-                <label class="block text-[10px] font-bold text-slate-500 mb-1">الكمية المتوفرة (وحدة / كغ / لتر):</label>
-                <input type="number" step="any" id="p-stock" placeholder="الكمية" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono">
-            </div>
-            <div>
-                <label class="block text-[10px] font-bold text-slate-500 mb-1">تاريخ الصلاحية:</label>
-                <input type="date" id="p-exp" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono">
-            </div>
-            <div class="flex justify-end gap-2">
-                <button type="button" onclick="cm('product')" class="bg-slate-200 px-4 py-2 rounded-xl text-xs font-bold">إلغاء</button>
-                <button type="button" onclick="svProduct()" class="bg-lime-700 text-white px-4 py-2 rounded-xl text-xs font-bold">حفظ</button>
-            </div>
+      <div class="space-y-2 border-t pt-4">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-bold">الأصناف</span>
+          <button type="button" onclick="addOrderItem()" class="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold">+ إضافة صنف</button>
         </div>
-    </div>
+        <div id="order-items" class="space-y-2"></div>
+      </div>
 
-    <div id="m-pay-debt" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
-            <h3 class="text-base font-bold text-slate-800">تسديد جزء أو كل الدين</h3>
-            <p id="debt-client-name" class="text-xs font-bold text-lime-700"></p>
-            <div>
-                <label class="block text-xs text-slate-500 mb-1">المبلغ المراد تسديده (DZD):</label>
-                <input type="number" step="any" id="debt-pay-amount" placeholder="0.00" class="w-full border p-2.5 rounded-xl text-xs md:text-sm font-mono" style="direction: ltr; text-align: right;">
-            </div>
-            <div class="flex justify-end gap-2">
-                <button type="button" onclick="cm('pay-debt')" class="bg-slate-200 px-4 py-2 rounded-xl text-xs font-bold">إلغاء</button>
-                <button type="button" onclick="confirmPayDebt()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold">تأكيد التسديد</button>
-            </div>
+      <div class="bg-stone-50 rounded-xl p-4 border flex flex-wrap items-center justify-between gap-4 text-sm">
+        <div>الإجمالي: <strong id="order-total" class="font-mono text-base">0.00</strong></div>
+        <div>الباقي (دَين): <strong id="order-debt" class="font-mono text-base text-red-600">0.00</strong></div>
+        <button type="button" onclick="saveOrder()" class="bg-lime-700 hover:bg-lime-800 text-white font-bold px-5 py-2.5 rounded-xl">
+          حفظ الوصل
+        </button>
+      </div>
+    </section>
+
+    <section id="sec-products" class="sec hidden bg-white rounded-2xl p-5 border shadow-sm space-y-4">
+      <h2 class="text-base font-extrabold text-slate-800">إضافة منتوج</h2>
+      <form id="product-form" class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <input id="p-name" type="text" placeholder="اسم المنتوج" required class="border rounded-xl p-2.5 text-sm sm:col-span-2" />
+        <select id="p-unit" class="border rounded-xl p-2.5 text-sm bg-slate-50">
+          <option value="كغ">كغ</option>
+          <option value="لتر">لتر</option>
+          <option value="عبوة">عبوة</option>
+        </select>
+        <input id="p-buy" type="number" step="0.01" min="0" placeholder="سعر الشراء" required class="border rounded-xl p-2.5 text-sm font-mono" />
+        <input id="p-sell" type="number" step="0.01" min="0" placeholder="سعر البيع" required class="border rounded-xl p-2.5 text-sm font-mono" />
+        <input id="p-stock" type="number" step="0.01" min="0" placeholder="الكمية" required class="border rounded-xl p-2.5 text-sm font-mono" />
+        <button type="submit" class="sm:col-span-4 bg-lime-700 hover:bg-lime-800 text-white font-bold rounded-xl py-2.5 text-sm">
+          حفظ المنتوج
+        </button>
+      </form>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-right border-collapse text-sm">
+          <thead>
+            <tr class="bg-stone-50 border-b text-xs text-slate-500">
+              <th class="p-3">المنتوج</th>
+              <th class="p-3">الوحدة</th>
+              <th class="p-3">الشراء</th>
+              <th class="p-3">البيع</th>
+              <th class="p-3">المخزون</th>
+              <th class="p-3 text-center">حذف</th>
+            </tr>
+          </thead>
+          <tbody id="tb-products" class="divide-y"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-clients" class="sec hidden bg-white rounded-2xl p-5 border shadow-sm space-y-4">
+      <h2 class="text-base font-extrabold text-slate-800">إضافة محل أو زبون</h2>
+      <form id="client-form" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <input id="c-name" type="text" placeholder="اسم المحل أو الزبون" required class="border rounded-xl p-2.5 text-sm" />
+        <input id="c-phone" type="text" placeholder="رقم الهاتف" class="border rounded-xl p-2.5 text-sm font-mono" />
+        <button type="submit" class="bg-lime-700 hover:bg-lime-800 text-white font-bold rounded-xl py-2.5 text-sm">
+          إضافة زبون
+        </button>
+      </form>
+      <div id="clients-list" class="divide-y border rounded-xl"></div>
+    </section>
+
+    <section id="sec-expenses" class="sec hidden bg-white rounded-2xl p-5 border shadow-sm space-y-4">
+      <h2 class="text-base font-extrabold text-slate-800">تسجيل مصروف</h2>
+      <form id="expense-form" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <input id="e-title" type="text" placeholder="بيان المصروف" required class="border rounded-xl p-2.5 text-sm" />
+        <input id="e-amount" type="number" step="0.01" min="0.01" placeholder="المبلغ" required class="border rounded-xl p-2.5 text-sm font-mono" />
+        <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl py-2.5 text-sm">
+          إضافة مصروف
+        </button>
+      </form>
+      <div id="expenses-list" class="divide-y border rounded-xl"></div>
+    </section>
+
+    <section id="sec-archive" class="sec hidden bg-white rounded-2xl p-5 border shadow-sm space-y-4">
+      <h2 class="text-base font-extrabold text-slate-800">سجل الوصولات والديون</h2>
+      <div id="orders-list" class="divide-y border rounded-xl"></div>
+    </section>
+
+  </div>
+
+  <script>
+    const SUPABASE_URL = "ضع_رابط_المشروع_هنا";
+    const SUPABASE_ANON_KEY = "ضع_المفتاح_العام_ANON_KEY_هنا";
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let products = [];
+    let clients = [];
+    let orders = [];
+    let expenses = [];
+    let draftItems = [];
+
+    function switchTab(tab) {
+      document.querySelectorAll(".sec").forEach(el => el.classList.add("hidden"));
+      document.getElementById("sec-" + tab).classList.remove("hidden");
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.className = "tab-btn bg-white text-slate-700 border px-4 py-2 rounded-xl text-sm font-bold";
+      });
+      document.getElementById("tab-" + tab).className = "tab-btn bg-lime-700 text-white px-4 py-2 rounded-xl text-sm font-bold";
+    }
+
+    async function loadAll() {
+      const badge = document.getElementById("conn-badge");
+      const [pRes, cRes, oRes, eRes] = await Promise.all([
+        db.from("products").select("*").order("created_at", { ascending: false }),
+        db.from("clients").select("*").order("created_at", { ascending: false }),
+        db.from("orders").select("*").order("created_at", { ascending: false }),
+        db.from("expenses").select("*").order("created_at", { ascending: false })
+      ]);
+
+      if (pRes.error || cRes.error || oRes.error || eRes.error) {
+        badge.textContent = "خطأ في الاتصال أو الجداول";
+        badge.className = "text-xs bg-red-500/20 text-red-200 border border-red-400/40 px-3 py-1 rounded-full font-bold";
+        return;
+      }
+
+      badge.textContent = "متصل بـ Supabase";
+      badge.className = "text-xs bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 px-3 py-1 rounded-full font-bold";
+
+      products = pRes.data || [];
+      clients = cRes.data || [];
+      orders = oRes.data || [];
+      expenses = eRes.data || [];
+
+      renderProducts();
+      renderClients();
+      renderExpenses();
+      renderOrders();
+      renderClientSelect();
+      renderStats();
+    }
+
+    function renderClientSelect() {
+      const sel = document.getElementById("order-client");
+      sel.innerHTML = `<option value="">اختر الزبون أو المحل...</option>` +
+        clients.map(c => `<option value="${c.name}">${c.name}</option>`).join("");
+    }
+
+    function addOrderItem() {
+      if (products.length === 0) {
+        alert("أضف منتوجاً واحداً على الأقل من تبويب المنتجات أولاً.");
+        return;
+      }
+      const first = products[0];
+      draftItems.push({
+        product_id: first.id,
+        name: first.name,
+        qty: 1,
+        price: Number(first.sell_price) || 0,
+        buy_price: Number(first.buy_price) || 0
+      });
+      renderDraftItems();
+    }
+
+    function renderDraftItems() {
+      const box = document.getElementById("order-items");
+      box.innerHTML = draftItems.map((item, idx) => `
+        <div class="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center bg-stone-50 p-2.5 rounded-xl border">
+          <select onchange="onDraftProductChange(${idx}, this.value)" class="border rounded-lg p-2 text-xs sm:col-span-2 bg-white">
+            ${products.map(p => `<option value="${p.id}" ${p.id === item.product_id ? "selected" : ""}>${p.name} (متوفر: ${p.stock} ${p.unit})</option>`).join("")}
+          </select>
+          <input type="number" step="0.01" min="0.01" value="${item.qty}" oninput="draftItems[${idx}].qty = parseFloat(this.value) || 0; recalcOrder();" class="border rounded-lg p-2 text-xs font-mono" />
+          <input type="number" step="0.01" min="0" value="${item.price}" oninput="draftItems[${idx}].price = parseFloat(this.value) || 0; recalcOrder();" class="border rounded-lg p-2 text-xs font-mono" />
+          <button type="button" onclick="draftItems.splice(${idx}, 1); renderDraftItems();" class="bg-red-50 text-red-600 font-bold text-xs py-2 rounded-lg">حذف</button>
         </div>
-    </div>
+      `).join("");
+      recalcOrder();
+    }
 
-    <div id="m-scanner" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-4 z-50">
-        <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 text-center shadow-xl">
-            <h3 class="font-bold text-sm text-slate-700">امسح الكود بار بالكاميرا</h3>
-            <div id="interactive" class="w-full h-56 bg-slate-100 rounded-xl overflow-hidden border"></div>
-            <button type="button" onclick="stopScanner()" class="bg-red-600 text-white px-6 py-2 rounded-xl text-xs font-bold">إغلاق الكاميرا</button>
-        </div>
-    </div>
+    function onDraftProductChange(idx, productId) {
+      const prd = products.find(p => p.id === productId);
+      if (!prd) return;
+      draftItems[idx].product_id = prd.id;
+      draftItems[idx].name = prd.name;
+      draftItems[idx].price = Number(prd.sell_price) || 0;
+      draftItems[idx].buy_price = Number(prd.buy_price) || 0;
+      renderDraftItems();
+    }
 
-    <script>
-        let deferredPrompt = null;
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js').catch(() => {});
-            });
+    function recalcOrder() {
+      const total = draftItems.reduce((sum, it) => sum + ((it.qty || 0) * (it.price || 0)), 0);
+      const paid = parseFloat(document.getElementById("order-paid").value) || 0;
+      const debt = Math.max(0, total - paid);
+      document.getElementById("order-total").textContent = total.toFixed(2);
+      document.getElementById("order-debt").textContent = debt.toFixed(2);
+    }
+
+    async function saveOrder() {
+      const clientName = document.getElementById("order-client").value.trim();
+      if (!clientName) return alert("اختر الزبون أو المحل أولاً.");
+      if (draftItems.length === 0) return alert("أضف صنفاً واحداً على الأقل.");
+
+      for (const it of draftItems) {
+        const prd = products.find(p => p.id === it.product_id);
+        if (!prd || Number(prd.stock) < Number(it.qty)) {
+          return alert(`الكمية غير كافية للمنتوج: ${it.name}`);
         }
+      }
 
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredPrompt = e;
-            const btnM = document.getElementById('btn-install-mobile');
-            const btnD = document.getElementById('btn-install-desktop');
-            if (btnM) btnM.classList.remove('hidden');
-            if (btnD) btnD.classList.remove('hidden');
+      const total = draftItems.reduce((sum, it) => sum + ((it.qty || 0) * (it.price || 0)), 0);
+      const paid = parseFloat(document.getElementById("order-paid").value) || 0;
+
+      const { error } = await db.from("orders").insert([{
+        client_name: clientName,
+        items: draftItems,
+        total_amount: total,
+        paid_amount: paid
+      }]);
+      if (error) return alert("خطأ أثناء حفظ الوصل: " + error.message);
+
+      for (const it of draftItems) {
+        const prd = products.find(p => p.id === it.product_id);
+        if (prd) {
+          const nextStock = Math.max(0, Number(prd.stock) - Number(it.qty));
+          await db.from("products").update({ stock: nextStock }).eq("id", prd.id);
+        }
+      }
+
+      draftItems = [];
+      document.getElementById("order-paid").value = "0";
+      renderDraftItems();
+      loadAll();
+      alert("تم حفظ الوصل وتحديث المخزون.");
+    }
+
+    document.getElementById("product-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { error } = await db.from("products").insert([{
+        name: document.getElementById("p-name").value.trim(),
+        unit: document.getElementById("p-unit").value,
+        buy_price: parseFloat(document.getElementById("p-buy").value) || 0,
+        sell_price: parseFloat(document.getElementById("p-sell").value) || 0,
+        stock: parseFloat(document.getElementById("p-stock").value) || 0
+      }]);
+      if (error) return alert(error.message);
+      e.target.reset();
+      loadAll();
+    });
+
+    async function deleteProduct(id) {
+      if (!confirm("حذف المنتوج؟")) return;
+      await db.from("products").delete().eq("id", id);
+      loadAll();
+    }
+
+    document.getElementById("client-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { error } = await db.from("clients").insert([{
+        name: document.getElementById("c-name").value.trim(),
+        phone: document.getElementById("c-phone").value.trim()
+      }]);
+      if (error) return alert(error.message);
+      e.target.reset();
+      loadAll();
+    });
+
+    document.getElementById("expense-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { error } = await db.from("expenses").insert([{
+        title: document.getElementById("e-title").value.trim(),
+        amount: parseFloat(document.getElementById("e-amount").value) || 0
+      }]);
+      if (error) return alert(error.message);
+      e.target.reset();
+      loadAll();
+    });
+
+    async function settleOrderDebt(orderId, totalAmount) {
+      if (!confirm("تأكيد تسديد كامل باقي هذا الوصل؟")) return;
+      const { error } = await db.from("orders").update({ paid_amount: totalAmount }).eq("id", orderId);
+      if (error) return alert(error.message);
+      loadAll();
+    }
+
+    function printOrder(order) {
+      const debt = Math.max(0, Number(order.total_amount) - Number(order.paid_amount));
+      const win = window.open("", "_blank");
+      win.document.write(`
+        <html lang="ar" dir="rtl">
+        <head>
+          <title>وصل بيع</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; max-width: 380px; margin: auto; }
+            table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+            th, td { border-bottom: 1px solid #ddd; padding: 6px; text-align: right; font-size: 13px; }
+          </style>
+        </head>
+        <body>
+          <h3>🫒 وصل بيع - الزيتون ومشتقاته</h3>
+          <p><strong>الزبون / المحل:</strong> ${order.client_name}</p>
+          <table>
+            <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th></tr></thead>
+            <tbody>
+              ${(order.items || []).map(i => `<tr><td>${i.name}</td><td>${i.qty}</td><td>${Number(i.price).toFixed(2)}</td></tr>`).join("")}
+            </tbody>
+          </table>
+          <p><strong>الإجمالي:</strong> ${Number(order.total_amount).toFixed(2)}</p>
+          <p><strong>المدفوع:</strong> ${Number(order.paid_amount).toFixed(2)}</p>
+          <p><strong>الباقي:</strong> ${debt.toFixed(2)}</p>
+          <script>window.print();<\/script>
+        </body>
+        </html>
+      `);
+      win.document.close();
+    }
+
+    function renderProducts() {
+      document.getElementById("tb-products").innerHTML = products.map(p => `
+        <tr>
+          <td class="p-3 font-bold">${p.name}</td>
+          <td class="p-3">${p.unit}</td>
+          <td class="p-3 font-mono">${Number(p.buy_price).toFixed(2)}</td>
+          <td class="p-3 font-mono text-emerald-700 font-bold">${Number(p.sell_price).toFixed(2)}</td>
+          <td class="p-3 font-mono font-bold ${Number(p.stock) <= 5 ? "text-red-600" : ""}">${p.stock}</td>
+          <td class="p-3 text-center"><button type="button" onclick="deleteProduct('${p.id}')" class="text-red-600 text-xs font-bold">حذف</button></td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" class="p-4 text-center text-slate-400">لا توجد منتجات</td></tr>`;
+    }
+
+    function renderClients() {
+      document.getElementById("clients-list").innerHTML = clients.map(c => `
+        <div class="p-3 flex items-center justify-between text-sm">
+          <span class="font-bold">${c.name}</span>
+          <span class="font-mono text-xs text-slate-500">${c.phone || ""}</span>
+        </div>
+      `).join("") || `<p class="p-4 text-center text-slate-400 text-sm">لا يوجد زبائن</p>`;
+    }
+
+    function renderExpenses() {
+      document.getElementById("expenses-list").innerHTML = expenses.map(ex => `
+        <div class="p-3 flex items-center justify-between text-sm">
+          <span>${ex.title}</span>
+          <span class="font-mono font-bold text-rose-600">-${Number(ex.amount).toFixed(2)}</span>
+        </div>
+      `).join("") || `<p class="p-4 text-center text-slate-400 text-sm">لا توجد مصاريف</p>`;
+    }
+
+    function renderOrders() {
+      document.getElementById("orders-list").innerHTML = orders.map(o => {
+        const total = Number(o.total_amount) || 0;
+        const paid = Number(o.paid_amount) || 0;
+        const debt = Math.max(0, total - paid);
+        const safeOrder = encodeURIComponent(JSON.stringify(o));
+        return `
+          <div class="p-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div>
+              <p class="font-bold">${o.client_name}</p>
+              <p class="text-xs text-slate-500">${(o.items || []).map(i => `${i.name} (${i.qty})`).join("، ")}</p>
+            </div>
+            <div class="text-left font-mono text-xs space-y-0.5">
+              <p>الإجمالي: <strong>${total.toFixed(2)}</strong></p>
+              <p class="text-emerald-700">المدفوع: ${paid.toFixed(2)}</p>
+              <p class="text-red-600 font-bold">الباقي: ${debt.toFixed(2)}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="printOrder(JSON.parse(decodeURIComponent('${safeOrder}')))" class="bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg text-xs font-bold">طباعة</button>
+              ${debt > 0 ? `<button type="button" onclick="settleOrderDebt('${o.id}', ${total})" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold">تسديد</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("") || `<p class="p-4 text-center text-slate-400 text-sm">لا توجد وصولات</p>`;
+    }
+
+    function renderStats() {
+      const totalSales = orders.reduce((s, o) => s + (Number(o.total_amount) || 0), 0);
+      const totalDebts = orders.reduce((s, o) => s + Math.max(0, (Number(o.total_amount) || 0) - (Number(o.paid_amount) || 0)), 0);
+      const totalExpenses = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+      let grossProfit = 0;
+      orders.forEach(o => {
+        (o.items || []).forEach(it => {
+          grossProfit += ((Number(it.price) || 0) - (Number(it.buy_price) || 0)) * (Number(it.qty) || 0);
         });
+      });
 
-        window.installPWA = async function() {
-            if (!deferredPrompt) return;
-            deferredPrompt.prompt();
-            await deferredPrompt.userChoice;
-            deferredPrompt = null;
-            const btnM = document.getElementById('btn-install-mobile');
-            const btnD = document.getElementById('btn-install-desktop');
-            if (btnM) btnM.classList.add('hidden');
-            if (btnD) btnD.classList.add('hidden');
-        };
+      const netProfit = grossProfit - totalExpenses;
+      document.getElementById("stat-sales").textContent = totalSales.toFixed(2);
+      document.getElementById("stat-debts").textContent = totalDebts.toFixed(2);
+      document.getElementById("stat-expenses").textContent = totalExpenses.toFixed(2);
+      document.getElementById("stat-profit").textContent = netProfit.toFixed(2);
+    }
 
-        let cls = [], prds = [], ords = [], exps = [];
-        let eCID = null, ePID = null, selectedDebtClient = null;
-        let html5QrcodeScanner = null;
-        let scanTarget = 'order';
-        const EXPENSE_MARKER = '__EXPENSE__';
-
-        function dt() {
-            const n = new Date();
-            const y = n.getFullYear();
-            const m = String(n.getMonth() + 1).padStart(2, '0');
-            const d = String(n.getDate()).padStart(2, '0');
-            const hr = String(n.getHours()).padStart(2, '0');
-            const min = String(n.getMinutes()).padStart(2, '0');
-            return \`\${y}/\${m}/\${d} - \${hr}:\${min}\`;
-        }
-
-        setInterval(() => {
-            const el = document.getElementById('current-time-display');
-            if (el) el.innerText = dt();
-        }, 1000);
-
-        async function api(url, options = {}) {
-            const res = await fetch(url, {
-                headers: { 'Content-Type': 'application/json' },
-                ...options
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || 'خطأ في الاتصال بالخادم');
-            return data;
-        }
-
-        async function loadData() {
-            try {
-                const [clientsData, productsData, ordersData] = await Promise.all([
-                    api('/api/clients'),
-                    api('/api/products'),
-                    api('/api/orders')
-                ]);
-
-                cls = clientsData || [];
-                rCls();
-                popSel();
-
-                prds = productsData || [];
-                rPrds();
-
-                const allRecords = ordersData || [];
-                ords = allRecords.filter(r => r.client_name !== EXPENSE_MARKER);
-                exps = allRecords.filter(r => r.client_name === EXPENSE_MARKER).map(r => ({
-                    id: r.id,
-                    title: (r.items && r.items[0] && r.items[0].name) ? r.items[0].name : 'مصروف عام',
-                    amount: r.total_price || 0,
-                    created_at: r.created_at || ''
-                }));
-
-                rOrds();
-                rDebts();
-                rExps();
-                calcProfitAndStats();
-            } catch (e) {
-                console.error(e);
-            }
-        }
-
-        loadData();
-
-        window.st = function(id) {
-            document.querySelectorAll('.sec').forEach(el => el.classList.add('hidden'));
-            const targetSec = document.getElementById('v-' + id);
-            if (targetSec) targetSec.classList.remove('hidden');
-            document.querySelectorAll('aside nav button').forEach(b => {
-                b.className = "whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm text-stone-300 hover:bg-stone-800 flex items-center gap-2 flex-shrink-0";
-            });
-            const activeNav = document.getElementById('nav-' + id);
-            if (activeNav) activeNav.className = "whitespace-nowrap px-3 py-2 md:px-4 md:py-3 rounded-xl font-bold text-xs md:text-sm bg-lime-700 text-white flex items-center gap-2 flex-shrink-0";
-            
-            const titles = { 
-                'orders': 'كتابة وصل جديد', 
-                'expenses': 'سجل المصاريف والتكاليف اليومية',
-                'archive': 'أرشيف الوصولات والأرباح', 
-                'products': 'إدارة منتجات الزيتون ومشتقاته', 
-                'debts': 'ديون المحلات التجارية', 
-                'clients': 'إدارة المحلات والزبائن' 
-            };
-            const pageTitle = document.getElementById('page-title');
-            if (pageTitle) pageTitle.innerText = titles[id] || '';
-        };
-
-        window.om = function(n) {
-            const m = document.getElementById('m-' + n);
-            if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
-        };
-
-        window.cm = function(n) {
-            const m = document.getElementById('m-' + n);
-            if (m) { m.classList.remove('flex'); m.classList.add('hidden'); }
-            if(n==='client') { eCID = null; document.getElementById('mt-client').innerText = "إضافة محل جديد"; ['c-name', 'c-ph', 'c-ad'].forEach(i => document.getElementById(i).value = ''); }
-            if(n==='product') { ePID = null; document.getElementById('mt-product').innerText = "إضافة منتوج جديد للمخزون"; ['p-name', 'p-bc', 'p-buy', 'p-sel', 'p-stock', 'p-exp'].forEach(i => document.getElementById(i).value = ''); }
-            if(n==='expense') { ['ex-title', 'ex-amount'].forEach(i => document.getElementById(i).value = ''); }
-        };
-
-        function rExps() {
-            const tb = document.getElementById('tb-expenses');
-            if (!tb) return;
-            if (exps.length === 0) {
-                tb.innerHTML = \`<tr><td colspan="4" class="p-4 text-center text-slate-400">لا توجد مصاريف مسجلة حتى الآن</td></tr>\`;
-                return;
-            }
-            tb.innerHTML = [...exps].reverse().map(ex => \`<tr>
-                <td class="p-3 text-xs font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">\${ex.created_at || ''}</td>
-                <td class="p-3 font-bold text-slate-800">\${ex.title || ''}</td>
-                <td class="p-3 text-rose-600 font-bold font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">-\${(ex.amount || 0).toFixed(2)} DZD</td>
-                <td class="p-3 text-center">
-                    <button type="button" onclick="delExp(\${ex.id})" class="bg-red-50 text-red-600 px-2.5 py-1 rounded text-xs font-bold">🗑️ حذف</button>
-                </td>
-            </tr>\`).join('');
-        }
-
-        window.svExpense = async function() {
-            const title = document.getElementById('ex-title').value.trim();
-            const amount = parseFloat(document.getElementById('ex-amount').value) || 0;
-            if (!title) { alert('الرجاء إدخال سبب أو بيان المصروف'); return; }
-            if (amount <= 0) { alert('الرجاء إدخال مبلغ صحيح أكبر من الصفر'); return; }
-            try {
-                await api('/api/orders', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        did: Math.floor(1000 + Math.random() * 9000),
-                        client_name: EXPENSE_MARKER,
-                        items: [{ name: title, qty: 1, price: amount }],
-                        total_price: amount,
-                        paid_amount: amount,
-                        created_at: dt()
-                    })
-                });
-                alert('تم تسجيل المصروف في قاعدة Neon وخصمه من أرباح اليوم ✅');
-                cm('expense');
-                await loadData();
-            } catch (e) {
-                alert('حدث خطأ أثناء حفظ المصروف: ' + e.message);
-            }
-        };
-
-        window.delExp = async function(id) {
-            if (confirm('هل تريد حذف هذا المصروف وإرجاع قيمته إلى الأرباح؟')) {
-                await api(\`/api/orders/\${id}\`, { method: 'DELETE' });
-                await loadData();
-            }
-        };
-
-        function popSel() {
-            const oc = document.getElementById('o-client');
-            if(oc) oc.innerHTML = '<option value="">اختر المحل...</option>' + cls.map(c => \`<option value="\${c.name}">\${c.name}</option>\`).join('');
-        }
-
-        function rCls() {
-            const tb = document.getElementById('tb-clients');
-            if(tb) tb.innerHTML = cls.map(c => \`<tr>
-                <td class="p-3 font-bold text-slate-800">\${c.name||''}</td>
-                <td class="p-3 font-mono text-xs">\${c.ph||''}</td>
-                <td class="p-3">\${c.ad||''}</td>
-                <td class="p-3 text-center space-x-1 space-x-reverse whitespace-nowrap">
-                    <button type="button" onclick="edCl(\${c.id}, '\${c.name||''}', '\${c.ph||''}', '\${c.ad||''}')" class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-xs font-bold">✏️</button>
-                    <button type="button" onclick="delCl(\${c.id})" class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs font-bold">🗑️</button>
-                </td>
-            </tr>\`).join('');
-        }
-
-        function getExpBadge(expDateStr) {
-            if (!expDateStr) return \`<span class="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs">غير محدد</span>\`;
-            const now = new Date();
-            const todayStr = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-            const today = new Date(todayStr);
-            const expDate = new Date(expDateStr);
-            const diffDays = Math.round((expDate - today) / (1000 * 60 * 60 * 24));
-            if (diffDays < 0) return \`<span class="bg-red-100 text-red-700 font-bold px-2.5 py-1 rounded-full text-xs font-mono" style="direction: ltr;">⚠️ منتهي (\${expDateStr})</span>\`;
-            if (diffDays === 0) return \`<span class="bg-red-500 text-white font-bold px-2.5 py-1 rounded-full text-xs font-mono animate-pulse" style="direction: ltr;">🔥 ينتهي اليوم!</span>\`;
-            if (diffDays <= 7) return \`<span class="bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-full text-xs font-mono" style="direction: ltr;">⏳ ينتهي بعد \${diffDays} أيام</span>\`;
-            return \`<span class="bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full text-xs font-mono" style="direction: ltr;">✅ صالح حتى \${expDateStr}</span>\`;
-        }
-
-        function rPrds() {
-            const tb = document.getElementById('tb-products');
-            if(tb) tb.innerHTML = prds.map(p => {
-                const stockColor = (p.stock || 0) <= 5 ? 'text-red-600 font-bold bg-red-50' : 'text-slate-700 font-bold';
-                return \`<tr>
-                    <td class="p-3 font-bold text-slate-800">\${p.name||''}</td>
-                    <td class="p-3 font-mono text-xs bg-slate-50 rounded" style="direction: ltr; text-align: right;">\${p.bc || 'بدون باركود'}</td>
-                    <td class="p-3 text-slate-600 font-mono" style="direction: ltr; text-align: right;">\${p.buy_price||0} DZD</td>
-                    <td class="p-3 text-emerald-600 font-bold font-mono" style="direction: ltr; text-align: right;">\${p.sel||0} DZD</td>
-                    <td class="p-3 font-mono \${stockColor}" style="direction: ltr; text-align: right;">\${p.stock||0}</td>
-                    <td class="p-3">\${getExpBadge(p.exp)}</td>
-                    <td class="p-3 text-center space-x-1 space-x-reverse whitespace-nowrap">
-                        <button type="button" onclick="edPr(\${p.id}, '\${p.name||''}', '\${p.bc||''}', \${p.buy_price||0}, \${p.sel||0}, \${p.stock||0}, '\${p.exp||''}')" class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-xs font-bold">✏️ تعديل المخزون</button>
-                        <button type="button" onclick="delPr(\${p.id})" class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs font-bold">🗑️</button>
-                    </td>
-                </tr>\`;
-            }).join('');
-        }
-
-        window.rOrds = function(list = ords) {
-            const tb = document.getElementById('tb-orders');
-            if(tb) tb.innerHTML = [...list].reverse().map(o => {
-                let profit = calcOrderProfit(o);
-                let debt = Math.max(0, (o.total_price || 0) - (o.paid_amount || 0));
-                return \`<tr>
-                    <td class="p-3 font-mono font-bold text-lime-700" style="direction: ltr; text-align: right;">#OL-\${o.did||''}</td>
-                    <td class="p-3 text-xs font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">\${o.created_at||''}</td>
-                    <td class="p-3 font-bold">\${o.client_name||''}</td>
-                    <td class="p-3 text-slate-800 font-bold font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">\${o.total_price||0} DZD</td>
-                    <td class="p-3 text-emerald-600 font-bold font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">\${o.paid_amount||0} DZD</td>
-                    <td class="p-3 \${debt > 0 ? 'text-red-600 font-bold' : 'text-slate-400'} font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">\${debt.toFixed(2)} DZD</td>
-                    <td class="p-3 text-emerald-700 font-bold font-mono whitespace-nowrap" style="direction: ltr; text-align: right;">+\${profit.toFixed(2)} DZD</td>
-                    <td class="p-3 text-center space-x-1 space-x-reverse whitespace-nowrap">
-                        <button type="button" onclick='prn(\${JSON.stringify(o)})' class="bg-emerald-50 text-emerald-600 px-2 py-1 rounded text-xs font-bold">🖨️</button>
-                        <button type="button" onclick="delOr(\${o.id})" class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs font-bold">🗑️</button>
-                    </td>
-                </tr>\`;
-            }).join('');
-        };
-
-        function rDebts() {
-            const tb = document.getElementById('tb-debts');
-            if(!tb) return;
-            let debtsMap = {};
-            ords.forEach(o => {
-                if (!o.client_name || o.client_name === EXPENSE_MARKER) return;
-                if (!debtsMap[o.client_name]) {
-                    let clientObj = cls.find(c => c.name === o.client_name) || { name: o.client_name, ph: 'غير محدد' };
-                    debtsMap[o.client_name] = { client: clientObj, debt: 0, hasOrders: true };
-                }
-                let debt = Math.max(0, (o.total_price || 0) - (o.paid_amount || 0));
-                debtsMap[o.client_name].debt += debt;
-            });
-            let entries = Object.values(debtsMap);
-            if(entries.length === 0) {
-                tb.innerHTML = \`<tr><td colspan="4" class="p-4 text-center text-slate-400">لا توجد ديون أو وصولات مسجلة حالياً</td></tr>\`;
-                return;
-            }
-            tb.innerHTML = entries.map(d => \`<tr>
-                <td class="p-3 font-bold text-slate-800">\${d.client.name}</td>
-                <td class="p-3 font-mono text-xs">\${d.client.ph || 'غير محدد'}</td>
-                <td class="p-3 font-bold font-mono \${d.debt > 0 ? 'text-red-600' : 'text-emerald-600'}" style="direction: ltr; text-align: right;">\${d.debt.toFixed(2)} DZD</td>
-                <td class="p-3 text-center">
-                    \${d.debt > 0 ? 
-                        \`<button type="button" onclick="openPayDebt('\${d.client.name}', \${d.debt})" class="bg-emerald-600 text-white px-3 py-1 rounded text-xs font-bold">💵 تسديد جزء/كل الدين</button>\` : 
-                        \`<button type="button" onclick="clearZeroDebtOrders('\${d.client.name}')" class="bg-red-50 text-red-600 hover:bg-red-100 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 mx-auto">🗑️ إزالة من القائمة</button>\`
-                    }
-                </td>
-            </tr>\`).join('');
-        }
-
-        window.clearZeroDebtOrders = async function(clientName) {
-            if(confirm(\`هل تريد إزالة سجل ديون (\${clientName}) المصفّر من القائمة نهائياً؟\`)) {
-                let targetOrders = ords.filter(o => o.client_name === clientName && ((o.total_price || 0) - (o.paid_amount || 0)) <= 0);
-                for(let ord of targetOrders) {
-                    await api(\`/api/orders/\${ord.id}\`, { method: 'DELETE' });
-                }
-                alert('تمت الإزالة بنجاح ✅');
-                await loadData();
-            }
-        };
-
-        function calcOrderProfit(o) {
-            if (!o.items || !Array.isArray(o.items)) return 0;
-            let p = 0;
-            o.items.forEach(it => {
-                let prd = prds.find(x => x.name === it.name);
-                let buy = prd ? (prd.buy_price || 0) : 0;
-                p += (it.price - buy) * it.qty;
-            });
-            return p;
-        }
-
-        function calcProfitAndStats() {
-            let grossProfit = 0;
-            let totSales = 0;
-            let todayExpenses = 0;
-            const now = new Date();
-            const todayStr = now.getFullYear() + '/' + String(now.getMonth() + 1).padStart(2, '0') + '/' + String(now.getDate()).padStart(2, '0');
-            ords.forEach(o => {
-                if (o.created_at && o.created_at.startsWith(todayStr)) {
-                    totSales += (o.total_price || 0);
-                    grossProfit += calcOrderProfit(o);
-                }
-            });
-            exps.forEach(ex => {
-                if (ex.created_at && ex.created_at.startsWith(todayStr)) {
-                    todayExpenses += (ex.amount || 0);
-                }
-            });
-            let netProfit = grossProfit - todayExpenses;
-            const sProfit = document.getElementById('stat-today-profit');
-            const sExpenses = document.getElementById('stat-today-expenses');
-            const sSales = document.getElementById('stat-today-sales');
-            const profitCard = document.getElementById('profit-card');
-            if(sProfit) sProfit.innerText = netProfit.toFixed(2) + ' DZD';
-            if(profitCard) {
-                if (netProfit < 0) {
-                    profitCard.classList.remove('bg-emerald-700');
-                    profitCard.classList.add('bg-red-700');
-                } else {
-                    profitCard.classList.remove('bg-red-700');
-                    profitCard.classList.add('bg-emerald-700');
-                }
-            }
-            if(sExpenses) sExpenses.innerText = todayExpenses.toFixed(2) + ' DZD';
-            if(sSales) sSales.innerText = totSales.toFixed(2) + ' DZD';
-        }
-
-        let orderRows = [];
-        function addRow(itemData = null) {
-            orderRows.push(itemData || { name: '', qty: 1, price: 0 });
-            renderRows();
-        }
-
-        function renderRows() {
-            const container = document.getElementById('o-rows');
-            if(!container) return;
-            container.innerHTML = orderRows.map((row, idx) => \`
-                <div class="flex flex-wrap sm:flex-nowrap gap-2 items-center bg-stone-50 p-2 rounded-xl border">
-                    <select onchange="updateRowItem(\${idx}, this.value)" class="flex-1 min-w-[160px] border p-2 rounded-lg text-xs md:text-sm bg-white">
-                        <option value="">اختر المنتوج...</option>
-                        \${prds.map(p => \`<option value="\${p.name}" \${p.name === row.name ? 'selected' : ''}>\${p.name} (سعر: \${p.sel} دج)</option>\`).join('')}
-                    </select>
-                    <input type="number" step="any" min="0.1" value="\${row.qty}" oninput="updateRowQty(\${idx}, this.value)" placeholder="الكمية" class="w-20 border p-2 rounded-lg text-xs md:text-sm font-mono" style="direction: ltr; text-align: right;">
-                    <input type="number" step="any" value="\${row.price}" oninput="updateRowPrice(\${idx}, this.value)" placeholder="السعر" class="w-24 border p-2 rounded-lg text-xs md:text-sm font-mono" style="direction: ltr; text-align: right;">
-                    <span class="w-24 text-left font-mono font-bold text-xs md:text-sm text-slate-700">\${(row.qty * row.price).toFixed(2)} دج</span>
-                    <button type="button" onclick="removeRow(\${idx})" class="bg-red-50 text-red-600 px-2.5 py-1.5 rounded-lg text-xs font-bold">🗑️</button>
-                </div>
-            \`).join('');
-            calc();
-        }
-
-        window.updateRowItem = function(idx, val) {
-            orderRows[idx].name = val;
-            let prd = prds.find(p => p.name === val);
-            if(prd) orderRows[idx].price = prd.sel || 0;
-            renderRows();
-        };
-        window.updateRowQty = function(idx, val) { orderRows[idx].qty = parseFloat(val) || 0; calc(); };
-        window.updateRowPrice = function(idx, val) { orderRows[idx].price = parseFloat(val) || 0; calc(); };
-        window.removeRow = function(idx) { orderRows.splice(idx, 1); renderRows(); };
-
-        function calc() {
-            let tot = 0;
-            orderRows.forEach(r => tot += (r.qty * r.price));
-            const totEl = document.getElementById('o-tot');
-            const paidEl = document.getElementById('o-paid');
-            const debtEl = document.getElementById('o-debt');
-            
-            if(totEl) totEl.innerText = tot.toFixed(2) + ' DZD';
-            let paid = paidEl ? (parseFloat(paidEl.value) || 0) : 0;
-            let debt = Math.max(0, tot - paid);
-            if(debtEl) debtEl.innerText = debt.toFixed(2) + ' DZD';
-        }
-
-        window.clearOrderForm = function() {
-            document.getElementById('o-client').value = '';
-            document.getElementById('o-paid').value = '';
-            orderRows = [];
-            renderRows();
-        };
-
-        window.svOrder = async function(shouldPrint) {
-            const clientName = document.getElementById('o-client').value;
-            if(!clientName) { alert('الرجاء اختيار المحل التجاري!'); return; }
-            if(orderRows.length === 0) { alert('الرجاء إضافة منتج واحد على الأقل للوصل!'); return; }
-            let tot = 0;
-            orderRows.forEach(r => tot += (r.qty * r.price));
-            let paid = parseFloat(document.getElementById('o-paid').value) || 0;
-            for(let r of orderRows) {
-                let prd = prds.find(p => p.name === r.name);
-                if(prd && (prd.stock || 0) < r.qty) {
-                    alert(\`الكمية المطلوبة من (\${r.name}) غير متوفرة في المخزون! المتبقي: \${prd.stock}\`);
-                    return;
-                }
-            }
-            let did = Math.floor(1000 + Math.random() * 9000);
-            let newOrder = {
-                did: did,
-                client_name: clientName,
-                items: orderRows,
-                total_price: tot,
-                paid_amount: paid,
-                created_at: dt()
-            };
-            try {
-                await api('/api/orders', { method: 'POST', body: JSON.stringify(newOrder) });
-                alert('تم حفظ الوصل في قاعدة Neon وتحديث المخزون ✅');
-                clearOrderForm();
-                await loadData();
-                if(shouldPrint) prn(newOrder);
-            } catch (e) {
-                alert('حدث خطأ أثناء حفظ الوصل: ' + e.message);
-            }
-        };
-
-        window.openPayDebt = function(clientName, currentDebt) {
-            selectedDebtClient = clientName;
-            document.getElementById('debt-client-name').innerText = 'المحل: ' + clientName + ' (الدين الحالي: ' + currentDebt.toFixed(2) + ' دج)';
-            document.getElementById('debt-pay-amount').value = currentDebt;
-            om('pay-debt');
-        };
-
-        window.confirmPayDebt = async function() {
-            let payAmount = parseFloat(document.getElementById('debt-pay-amount').value) || 0;
-            if(payAmount <= 0) { alert('الرجاء إدخال مبلغ صحيح للتسديد!'); return; }
-            let targetOrders = ords.filter(o => o.client_name === selectedDebtClient && ((o.total_price || 0) - (o.paid_amount || 0)) > 0);
+    loadAll();
+  </script>
+</body>
+</html>
