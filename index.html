@@ -699,7 +699,7 @@
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbzxiv1m9ToXhd9JbFyqnnB0kELFkG0827R_GxfsdijZ8Pdf6FRL8c0hMovW94RhFR_mww/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbyGqrvi9OCO_TEgsGlgSvhMtSZ2si6m7yKY6TD2hkY6ykXMJ4mG4WqfP4iz8tOEb2McbQ/exec";
     const MANAGER_PIN = "1234";
     const COST_CACHE_KEY = "olive_dates_cost_prices_v1";
     let state = { products: [], clients: [], orders: [], expenses: [] };
@@ -763,7 +763,7 @@
         document.getElementById("managerBtn").textContent = "🔓 خروج المدير";
         document.getElementById("tableManagerHintBtn").textContent = "🔓 إخفاء سعر الشراء";
         document.getElementById("roleBadge").textContent = "وضع المدير (أسعار الشراء ظاهرة)";
-        renderAll();
+        renderProducts();
         showAlert("تم تفعيل وضع المدير؛ سعر الشراء ظاهر الآن في الجدول والنموذج");
       } else {
         showAlert("رمز المدير غير صحيح", "err");
@@ -913,7 +913,7 @@
     async function loadAll() {
       try {
         document.getElementById("cloudStatus").textContent = "جاري المزامنة...";
-        const res = await fetch(API_URL);
+        const res = await fetch(API_URL, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const rawProducts = Array.isArray(data.products) ? data.products : [];
