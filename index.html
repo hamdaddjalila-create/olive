@@ -179,6 +179,11 @@
       font-weight: 800;
       letter-spacing: 0.3px;
     }
+    .kpi-sub {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      opacity: 0.92;
+    }
     .kpi-link {
       display: inline-block;
       margin-top: 6px;
@@ -442,6 +447,7 @@
         <div class="kpi-card kpi-green">
           <div class="kpi-label">صافي أرباح اليوم</div>
           <div class="kpi-value" id="kpiProfit">0.00 DZD</div>
+          <div class="kpi-sub" id="kpiCostInfo">تكلفة البضاعة المباعة: 0.00 DZD</div>
         </div>
       </section>
 
@@ -694,10 +700,49 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbzxiv1m9ToXhd9JbFyqnnB0kELFkG0827R_GxfsdijZ8Pdf6FRL8c0hMovW94RhFR_mww/exec";
-    const MANAGER_PIN = "1234"; // رمز المدير الافتراضي
+    const MANAGER_PIN = "1234";
+    const COST_CACHE_KEY = "olive_dates_cost_prices_v1";
     let state = { products: [], clients: [], orders: [], expenses: [] };
     let isManager = false;
     let deferredInstallPrompt = null;
+
+    function loadCostCache() {
+      try {
+        const raw = localStorage.getItem(COST_CACHE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveCostToCache(product, costVal) {
+      try {
+        const cache = loadCostCache();
+        const num = Number(costVal || 0);
+        if (product?.id !== undefined && product?.id !== null && String(product.id) !== "") {
+          cache[`id:${String(product.id)}`] = num;
+        }
+        if (product?.name) {
+          cache[`name:${String(product.name).trim()}`] = num;
+        }
+        localStorage.setItem(COST_CACHE_KEY, JSON.stringify(cache));
+      } catch (_) {}
+    }
+
+    function resolveProductCost(p) {
+      const rawServerCost = p?.cost_price ?? p?.purchase_price ?? p?.costPrice ?? p?.buy_price;
+      if (rawServerCost !== undefined && rawServerCost !== null && rawServerCost !== "" && Number(rawServerCost) !== 0) {
+        return Number(rawServerCost);
+      }
+      const cache = loadCostCache();
+      if (p?.id !== undefined && cache[`id:${String(p.id)}`] !== undefined) {
+        return Number(cache[`id:${String(p.id)}`]);
+      }
+      if (p?.name && cache[`name:${String(p.name).trim()}`] !== undefined) {
+        return Number(cache[`name:${String(p.name).trim()}`]);
+      }
+      return Number(rawServerCost || 0);
+    }
 
     function toggleManagerMode() {
       if (isManager) {
@@ -718,7 +763,7 @@
         document.getElementById("managerBtn").textContent = "🔓 خروج المدير";
         document.getElementById("tableManagerHintBtn").textContent = "🔓 إخفاء سعر الشراء";
         document.getElementById("roleBadge").textContent = "وضع المدير (أسعار الشراء ظاهرة)";
-        renderProducts();
+        renderAll();
         showAlert("تم تفعيل وضع المدير؛ سعر الشراء ظاهر الآن في الجدول والنموذج");
       } else {
         showAlert("رمز المدير غير صحيح", "err");
@@ -777,6 +822,7 @@
 
       if ("serviceWorker" in navigator) {
         const swScript = `
+          const CACHE_NAME = "olive-dates-pwa-v1";
           self.addEventListener("install", (event) => { self.skipWaiting(); });
           self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
           self.addEventListener("fetch", (event) => {
@@ -870,7 +916,11 @@
         const res = await fetch(API_URL);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        state.products = Array.isArray(data.products) ? data.products : [];
+        const rawProducts = Array.isArray(data.products) ? data.products : [];
+        state.products = rawProducts.map(p => ({
+          ...p,
+          cost_price: resolveProductCost(p)
+        }));
         state.clients = Array.isArray(data.clients) ? data.clients : [];
         state.orders = Array.isArray(data.orders) ? data.orders : [];
         state.expenses = Array.isArray(data.expenses) ? data.expenses : [];
@@ -903,6 +953,55 @@
              d.getDate() === now.getDate();
     }
 
+    function findProductForItem(item) {
+      if (item.product_id) {
+        const byId = state.products.find(p => String(p.id) === String(item.product_id));
+        if (byId) return byId;
+      }
+      if (item.name) {
+        return state.products.find(p => String(p.name || "").trim() === String(item.name || "").trim());
+      }
+      return null;
+    }
+
+    function computeOrderCostAndProfit(order) {
+      const orderTotal = Number(order.total || 0);
+      let items = Array.isArray(order.items) ? order.items : [];
+      if (!items.length && typeof order.items_json === "string" && order.items_json.trim()) {
+        try {
+          const parsed = JSON.parse(order.items_json);
+          if (Array.isArray(parsed)) items = parsed;
+        } catch (_) {}
+      }
+
+      if (items.length > 0) {
+        let totalCost = 0;
+        let grossProfit = 0;
+        for (const it of items) {
+          const qty = Number(it.qty || 0);
+          const sellPrice = Number(it.price || 0);
+          const prod = findProductForItem(it);
+          const costPrice = Number(it.cost_price ?? prod?.cost_price ?? 0);
+          totalCost += qty * costPrice;
+          grossProfit += qty * (sellPrice - costPrice);
+        }
+        return { cost: totalCost, grossProfit };
+      }
+
+      const validProds = state.products.filter(p => Number(p.price || 0) > 0 && Number(p.cost_price || 0) > 0);
+      if (validProds.length > 0) {
+        const avgMarginRatio = validProds.reduce((acc, p) => {
+          const price = Number(p.price || 0);
+          const cost = Number(p.cost_price || 0);
+          return acc + Math.max(0, (price - cost) / price);
+        }, 0) / validProds.length;
+        const grossProfit = orderTotal * avgMarginRatio;
+        return { cost: Math.max(0, orderTotal - grossProfit), grossProfit };
+      }
+
+      return { cost: 0, grossProfit: 0 };
+    }
+
     function renderAll() {
       renderKpis();
       populateShops();
@@ -921,10 +1020,20 @@
       const todayExpenses = state.expenses.filter(e => isToday(e.date));
       const sales = todayOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
       const expenses = todayExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
-      const profit = sales - expenses;
+
+      let totalCost = 0;
+      let totalGrossProfit = 0;
+      for (const ord of todayOrders) {
+        const calc = computeOrderCostAndProfit(ord);
+        totalCost += calc.cost;
+        totalGrossProfit += calc.grossProfit;
+      }
+
+      const netProfit = totalGrossProfit - expenses;
       document.getElementById("kpiSales").textContent = formatDzd(sales);
       document.getElementById("kpiExpenses").textContent = formatDzd(expenses);
-      document.getElementById("kpiProfit").textContent = formatDzd(profit);
+      document.getElementById("kpiProfit").textContent = formatDzd(netProfit);
+      document.getElementById("kpiCostInfo").textContent = `تكلفة البضاعة المباعة: ${formatDzd(totalCost)}`;
     }
 
     function populateShops() {
@@ -1054,9 +1163,18 @@
         const qty = Number(row.querySelector(".row-qty").value || 0);
         const price = Number(row.querySelector(".row-price").value || 0);
         if (qty !== 0 && price >= 0) {
+          const prodObj = findProductForItem({ product_id: prodId, name: prodName });
+          const costPrice = Number(prodObj?.cost_price || 0);
           const lineTotal = qty * price;
           total += lineTotal;
-          items.push({ product_id: prodId, name: prodName, qty, price, line_total: lineTotal });
+          items.push({
+            product_id: prodId,
+            name: prodName,
+            qty,
+            price,
+            cost_price: costPrice,
+            line_total: lineTotal
+          });
         }
       }
 
@@ -1094,7 +1212,6 @@
       }
     }
 
-    /* المنتجات والمخزون: حفظ + تعديل */
     function focusProductEdit() {
       if (!state.products.length) {
         showAlert("لا توجد سلع لتعديلها؛ اختر «تعديل» من الجدول بعد إضافة سلعة", "err");
@@ -1110,7 +1227,7 @@
       document.getElementById("prodName").value = p.name || "";
       document.getElementById("prodCategory").value = p.category || "زيتون وتمور";
       document.getElementById("prodUnit").value = p.unit || "وحدة";
-      document.getElementById("prodCostPrice").value = Number(p.cost_price || 0);
+      document.getElementById("prodCostPrice").value = resolveProductCost(p);
       document.getElementById("prodPrice").value = Number(p.price || 0);
       document.getElementById("prodStock").value = Number(p.stock || 0);
       document.getElementById("prodFormTitle").textContent = "تعديل سلعة / منتج";
@@ -1134,16 +1251,23 @@
       e.preventDefault();
       const editId = document.getElementById("prodEditId").value.trim();
       const existing = state.products.find(item => String(item.id) === String(editId));
+      const nameVal = document.getElementById("prodName").value.trim();
+      const costVal = isManager
+        ? Number(document.getElementById("prodCostPrice").value || 0)
+        : resolveProductCost(existing || { name: nameVal });
+
       const payloadData = {
-        name: document.getElementById("prodName").value.trim(),
+        name: nameVal,
         category: document.getElementById("prodCategory").value.trim() || "زيتون وتمور",
         unit: document.getElementById("prodUnit").value.trim() || "وحدة",
-        cost_price: isManager
-          ? Number(document.getElementById("prodCostPrice").value || 0)
-          : Number(existing?.cost_price || 0),
+        cost_price: costVal,
+        purchase_price: costVal,
+        costPrice: costVal,
         price: Number(document.getElementById("prodPrice").value || 0),
         stock: Number(document.getElementById("prodStock").value || 0)
       };
+
+      saveCostToCache({ id: editId, name: nameVal }, costVal);
 
       try {
         if (editId) {
@@ -1160,7 +1284,6 @@
       }
     }
 
-    /* المحلات: حفظ + تعديل */
     function focusClientEdit() {
       if (!state.clients.length) {
         showAlert("لا توجد محلات لتعديلها؛ اختر «تعديل» من الجدول بعد إضافة محل", "err");
@@ -1214,7 +1337,6 @@
       }
     }
 
-    /* المصاريف: حفظ + تعديل */
     function focusExpenseEdit() {
       if (!state.expenses.length) {
         showAlert("لا توجد مصاريف لتعديلها؛ اختر «تعديل» من الجدول بعد تسجيل مصروف", "err");
@@ -1337,19 +1459,22 @@
         return;
       }
 
-      tbody.innerHTML = state.products.map(p => `
-        <tr>
-          <td>${escapeHtml(p.name)}</td>
-          <td>${escapeHtml(p.unit || "")}</td>
-          ${isManager ? `<td style="font-weight:700; color:#b45309; background:#fffbeb;">${formatDzd(p.cost_price)}</td>` : ""}
-          <td style="font-weight:700; color:var(--green);">${formatDzd(p.price)}</td>
-          <td>${Number(p.stock || 0).toFixed(2)}</td>
-          <td>
-            <button class="btn-edit" onclick="startEditProduct('${escapeJs(p.id)}')">تعديل</button>
-            <button class="btn-danger" onclick="deleteRecord('products', '${escapeJs(p.id)}')">حذف</button>
-          </td>
-        </tr>
-      `).join("");
+      tbody.innerHTML = state.products.map(p => {
+        const costVal = resolveProductCost(p);
+        return `
+          <tr>
+            <td>${escapeHtml(p.name)}</td>
+            <td>${escapeHtml(p.unit || "")}</td>
+            ${isManager ? `<td style="font-weight:700; color:#b45309; background:#fffbeb;">${formatDzd(costVal)}</td>` : ""}
+            <td style="font-weight:700; color:var(--green);">${formatDzd(p.price)}</td>
+            <td>${Number(p.stock || 0).toFixed(2)}</td>
+            <td>
+              <button class="btn-edit" onclick="startEditProduct('${escapeJs(p.id)}')">تعديل</button>
+              <button class="btn-danger" onclick="deleteRecord('products', '${escapeJs(p.id)}')">حذف</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
     function renderClients() {
