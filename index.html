@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>إدارة توزيع الزيتون - Neon سحابي</title>
+  <title>إدارة توزيع الزيتون - سحابي</title>
   <style>
     :root {
       --bg: #f3f6f1;
@@ -144,11 +144,11 @@
   <header>
     <div>
       <h1>🫒 تطبيق إدارة توزيع الزيتون</h1>
-      <div style="font-size:0.85rem; opacity:0.92;">سحابي على قاعدة بيانات Neon ويعمل من أي جهاز</div>
+      <div style="font-size:0.85rem; opacity:0.92;">سحابي على Google Sheets ويعمل من أي جهاز بدون تسجيل دخول</div>
     </div>
     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-      <span id="neonStatus" class="badge">جاري الاتصال...</span>
-      <button class="secondary" onclick="loadAllFromNeon()">تحديث البيانات</button>
+      <span id="cloudStatus" class="badge">جاري الاتصال...</span>
+      <button class="secondary" onclick="loadAll()">تحديث البيانات</button>
     </div>
   </header>
 
@@ -207,7 +207,7 @@
               <label>ملاحظات</label>
               <input type="text" id="orderNotes" placeholder="مثال: تسليم صباحي" />
             </div>
-            <button type="submit" class="primary">حفظ الوصل في Neon</button>
+            <button type="submit" class="primary">حفظ الوصل سحابياً</button>
           </form>
         </div>
 
@@ -217,7 +217,6 @@
             <table>
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>الزبون</th>
                   <th>الإجمالي</th>
                   <th>المدفوع</th>
@@ -257,7 +256,7 @@
               <label>الكمية المتوفرة في المخزون</label>
               <input type="number" step="0.01" min="0" id="prodStock" required value="0" />
             </div>
-            <button type="submit" class="primary">حفظ المنتج في Neon</button>
+            <button type="submit" class="primary">حفظ المنتج سحابياً</button>
           </form>
         </div>
 
@@ -298,7 +297,7 @@
               <label>العنوان</label>
               <input type="text" id="clientAddress" placeholder="المدينة / الحي" />
             </div>
-            <button type="submit" class="primary">حفظ الزبون في Neon</button>
+            <button type="submit" class="primary">حفظ الزبون سحابياً</button>
           </form>
         </div>
 
@@ -343,7 +342,7 @@
               <label>ملاحظات</label>
               <input type="text" id="expNotes" />
             </div>
-            <button type="submit" class="primary">حفظ المصروف في Neon</button>
+            <button type="submit" class="primary">حفظ المصروف سحابياً</button>
           </form>
         </div>
 
@@ -369,7 +368,7 @@
   </div>
 
   <script>
-    const DATA_API_URL = "https://ep-gentle-grass-bhfhshdj.apirest.c-10.eu-central-1.aws.neon.tech/neondb/rest/v1";
+    const API_URL = "https://script.google.com/macros/s/AKfycbwQFWDN5LJq7snL2YfoY70YCkdI8ShXcmuOVd0aWgSymMLwV5g7e5jBlkjn9-CE2GlpPQ/exec";
     let state = { products: [], clients: [], orders: [], expenses: [] };
 
     function showAlert(msg, type = "ok") {
@@ -379,40 +378,33 @@
       setTimeout(() => { box.className = "msg"; }, 4500);
     }
 
-    async function apiRequest(path, options = {}) {
-      const res = await fetch(`${DATA_API_URL}${path}`, {
-        ...options,
-        headers: {
-          "Content-Type": "application/json",
-          ...(options.headers || {})
-        }
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`خطأ ${res.status}: ${errText || "تعذر الوصول إلى Neon Data API"}`);
-      }
-      if (res.status === 204) return null;
-      return res.json();
-    }
-
-    async function loadAllFromNeon() {
+    async function loadAll() {
       try {
-        const [products, clients, orders, expenses] = await Promise.all([
-          apiRequest("/products?order=id.desc"),
-          apiRequest("/clients?order=id.desc"),
-          apiRequest("/orders?order=id.desc"),
-          apiRequest("/expenses?order=id.desc")
-        ]);
-        state.products = Array.isArray(products) ? products : [];
-        state.clients = Array.isArray(clients) ? clients : [];
-        state.orders = Array.isArray(orders) ? orders : [];
-        state.expenses = Array.isArray(expenses) ? expenses : [];
-        document.getElementById("neonStatus").textContent = "متصل بـ Neon";
+        document.getElementById("cloudStatus").textContent = "جاري المزامنة...";
+        const res = await fetch(API_URL);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        state.products = Array.isArray(data.products) ? data.products : [];
+        state.clients = Array.isArray(data.clients) ? data.clients : [];
+        state.orders = Array.isArray(data.orders) ? data.orders : [];
+        state.expenses = Array.isArray(data.expenses) ? data.expenses : [];
+        document.getElementById("cloudStatus").textContent = "متصل سحابياً ✓";
         renderAll();
       } catch (err) {
-        document.getElementById("neonStatus").textContent = "خطأ في الاتصال";
-        showAlert(err.message, "err");
+        document.getElementById("cloudStatus").textContent = "خطأ في الاتصال";
+        showAlert("تأكد من رابط Apps Script ومن أن الوصول مضبوط على Tout le monde / Anyone", "err");
       }
+    }
+
+    async function sendAction(payload) {
+      document.getElementById("cloudStatus").textContent = "جاري الحفظ...";
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
     }
 
     function switchTab(tabName, btn) {
@@ -453,9 +445,9 @@
         <tr>
           <td>${escapeHtml(p.name)}</td>
           <td>${escapeHtml(p.unit || "")}</td>
-          <td>${Number(p.price).toFixed(2)}</td>
-          <td>${Number(p.stock).toFixed(2)}</td>
-          <td><button class="danger" onclick="deleteRecord('products', ${p.id})">حذف</button></td>
+          <td>${Number(p.price || 0).toFixed(2)}</td>
+          <td>${Number(p.stock || 0).toFixed(2)}</td>
+          <td><button class="danger" onclick="deleteRecord('products', '${escapeJs(p.id)}')">حذف</button></td>
         </tr>
       `).join("");
     }
@@ -468,7 +460,7 @@
       }
       tbody.innerHTML = state.clients.map(c => {
         const debt = state.orders
-          .filter(o => Number(o.client_id) === Number(c.id))
+          .filter(o => String(o.client_id) === String(c.id))
           .reduce((s, o) => s + Number(o.remaining || 0), 0);
         return `
           <tr>
@@ -476,7 +468,7 @@
             <td>${escapeHtml(c.phone || "-")}</td>
             <td>${escapeHtml(c.address || "-")}</td>
             <td>${debt.toFixed(2)}</td>
-            <td><button class="danger" onclick="deleteRecord('clients', ${c.id})">حذف</button></td>
+            <td><button class="danger" onclick="deleteRecord('clients', '${escapeJs(c.id)}')">حذف</button></td>
           </tr>
         `;
       }).join("");
@@ -485,17 +477,16 @@
     function renderOrders() {
       const tbody = document.getElementById("ordersTableBody");
       if (!state.orders.length) {
-        tbody.innerHTML = `<tr><td colspan="6">لا توجد وصولات بعد</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5">لا توجد وصولات بعد</td></tr>`;
         return;
       }
       tbody.innerHTML = state.orders.map(o => `
         <tr>
-          <td>${o.id}</td>
           <td>${escapeHtml(o.client_name)}</td>
-          <td>${Number(o.total).toFixed(2)}</td>
-          <td>${Number(o.paid).toFixed(2)}</td>
-          <td>${Number(o.remaining).toFixed(2)}</td>
-          <td><button class="danger" onclick="deleteRecord('orders', ${o.id})">حذف</button></td>
+          <td>${Number(o.total || 0).toFixed(2)}</td>
+          <td>${Number(o.paid || 0).toFixed(2)}</td>
+          <td>${Number(o.remaining || 0).toFixed(2)}</td>
+          <td><button class="danger" onclick="deleteRecord('orders', '${escapeJs(o.id)}')">حذف</button></td>
         </tr>
       `).join("");
     }
@@ -510,9 +501,9 @@
         <tr>
           <td>${escapeHtml(e.title)}</td>
           <td>${escapeHtml(e.category || "")}</td>
-          <td>${Number(e.amount).toFixed(2)}</td>
+          <td>${Number(e.amount || 0).toFixed(2)}</td>
           <td>${escapeHtml(e.notes || "-")}</td>
-          <td><button class="danger" onclick="deleteRecord('expenses', ${e.id})">حذف</button></td>
+          <td><button class="danger" onclick="deleteRecord('expenses', '${escapeJs(e.id)}')">حذف</button></td>
         </tr>
       `).join("");
     }
@@ -524,7 +515,7 @@
         return;
       }
       select.innerHTML = state.clients.map(c =>
-        `<option value="${c.id}" data-name="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
+        `<option value="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`
       ).join("");
     }
 
@@ -536,7 +527,7 @@
     function addOrderItemRow() {
       const container = document.getElementById("orderItemsContainer");
       const optionsHtml = state.products.length
-        ? state.products.map(p => `<option value="${p.id}" data-price="${p.price}" data-name="${escapeHtml(p.name)}">${escapeHtml(p.name)} (${Number(p.price).toFixed(2)})</option>`).join("")
+        ? state.products.map(p => `<option value="${escapeHtml(p.id)}" data-price="${Number(p.price || 0)}" data-name="${escapeHtml(p.name)}">${escapeHtml(p.name)} (${Number(p.price || 0).toFixed(2)})</option>`).join("")
         : `<option value="">لا توجد منتجات</option>`;
 
       const row = document.createElement("div");
@@ -544,7 +535,7 @@
       row.innerHTML = `
         <select class="item-product" onchange="onProductSelectChange(this)">${optionsHtml}</select>
         <input type="number" step="0.01" min="0.01" class="item-qty" value="1" oninput="updateOrderSummary()" />
-        <input type="number" step="0.01" min="0" class="item-price" value="${state.products[0]?.price || 0}" oninput="updateOrderSummary()" />
+        <input type="number" step="0.01" min="0" class="item-price" value="${Number(state.products[0]?.price || 0)}" oninput="updateOrderSummary()" />
         <button type="button" class="danger" onclick="this.parentElement.remove(); updateOrderSummary();">✕</button>
       `;
       container.appendChild(row);
@@ -574,49 +565,49 @@
     async function createProduct(e) {
       e.preventDefault();
       try {
-        await apiRequest("/products", {
-          method: "POST",
-          headers: { "Prefer": "return=representation" },
-          body: JSON.stringify({
+        await sendAction({
+          action: "create",
+          collection: "products",
+          data: {
             name: document.getElementById("prodName").value.trim(),
             category: document.getElementById("prodCategory").value.trim() || "زيت زيتون",
             unit: document.getElementById("prodUnit").value.trim() || "لتر",
             price: Number(document.getElementById("prodPrice").value || 0),
             stock: Number(document.getElementById("prodStock").value || 0)
-          })
+          }
         });
         e.target.reset();
-        showAlert("تم حفظ المنتج في Neon");
-        await loadAllFromNeon();
+        showAlert("تم حفظ المنتج سحابياً");
+        await loadAll();
       } catch (err) {
-        showAlert(err.message, "err");
+        showAlert("حدث خطأ أثناء حفظ المنتج", "err");
       }
     }
 
     async function createClient(e) {
       e.preventDefault();
       try {
-        await apiRequest("/clients", {
-          method: "POST",
-          headers: { "Prefer": "return=representation" },
-          body: JSON.stringify({
+        await sendAction({
+          action: "create",
+          collection: "clients",
+          data: {
             name: document.getElementById("clientName").value.trim(),
             phone: document.getElementById("clientPhone").value.trim(),
             address: document.getElementById("clientAddress").value.trim()
-          })
+          }
         });
         e.target.reset();
-        showAlert("تم حفظ الزبون في Neon");
-        await loadAllFromNeon();
+        showAlert("تم حفظ الزبون سحابياً");
+        await loadAll();
       } catch (err) {
-        showAlert(err.message, "err");
+        showAlert("حدث خطأ أثناء حفظ الزبون", "err");
       }
     }
 
     async function createOrder(e) {
       e.preventDefault();
       const clientSelect = document.getElementById("orderClient");
-      const clientId = clientSelect.value ? Number(clientSelect.value) : null;
+      const clientId = clientSelect.value || "";
       const clientName = clientSelect.options[clientSelect.selectedIndex]?.getAttribute("data-name") || "";
       if (!clientName) return showAlert("يرجى اختيار زبون أولاً", "err");
 
@@ -624,7 +615,7 @@
       let total = 0;
       for (const row of document.querySelectorAll("#orderItemsContainer .item-row")) {
         const prodSelect = row.querySelector(".item-product");
-        const prodId = prodSelect.value ? Number(prodSelect.value) : null;
+        const prodId = prodSelect.value || "";
         const prodName = prodSelect.options[prodSelect.selectedIndex]?.getAttribute("data-name") || "";
         const qty = Number(row.querySelector(".item-qty").value || 0);
         const price = Number(row.querySelector(".item-price").value || 0);
@@ -640,10 +631,10 @@
       const remaining = Math.max(0, total - paid);
 
       try {
-        await apiRequest("/orders", {
-          method: "POST",
-          headers: { "Prefer": "return=representation" },
-          body: JSON.stringify({
+        await sendAction({
+          action: "create",
+          collection: "orders",
+          data: {
             client_id: clientId,
             client_name: clientName,
             items,
@@ -651,61 +642,47 @@
             paid,
             remaining,
             notes: document.getElementById("orderNotes").value.trim()
-          })
-        });
-
-        for (const item of items) {
-          if (item.product_id) {
-            const prod = state.products.find(p => Number(p.id) === Number(item.product_id));
-            if (prod) {
-              const newStock = Math.max(0, Number(prod.stock || 0) - Number(item.qty || 0));
-              await apiRequest(`/products?id=eq.${prod.id}`, {
-                method: "PATCH",
-                body: JSON.stringify({ stock: newStock })
-              });
-            }
           }
-        }
-
+        });
         document.getElementById("orderItemsContainer").innerHTML = "";
         document.getElementById("orderPaid").value = "0";
         document.getElementById("orderNotes").value = "";
-        showAlert("تم حفظ الوصل وتحديث المخزون في Neon");
-        await loadAllFromNeon();
+        showAlert("تم حفظ الوصل وتحديث المخزون سحابياً");
+        await loadAll();
       } catch (err) {
-        showAlert(err.message, "err");
+        showAlert("حدث خطأ أثناء حفظ الوصل", "err");
       }
     }
 
     async function createExpense(e) {
       e.preventDefault();
       try {
-        await apiRequest("/expenses", {
-          method: "POST",
-          headers: { "Prefer": "return=representation" },
-          body: JSON.stringify({
+        await sendAction({
+          action: "create",
+          collection: "expenses",
+          data: {
             title: document.getElementById("expTitle").value.trim(),
             amount: Number(document.getElementById("expAmount").value || 0),
             category: document.getElementById("expCategory").value.trim() || "تشغيل",
             notes: document.getElementById("expNotes").value.trim()
-          })
+          }
         });
         e.target.reset();
-        showAlert("تم حفظ المصروف في Neon");
-        await loadAllFromNeon();
+        showAlert("تم حفظ المصروف سحابياً");
+        await loadAll();
       } catch (err) {
-        showAlert(err.message, "err");
+        showAlert("حدث خطأ أثناء حفظ المصروف", "err");
       }
     }
 
-    async function deleteRecord(table, id) {
+    async function deleteRecord(colName, id) {
       if (!confirm("هل أنت متأكد من الحذف؟")) return;
       try {
-        await apiRequest(`/${table}?id=eq.${id}`, { method: "DELETE" });
-        showAlert("تم الحذف من Neon");
-        await loadAllFromNeon();
+        await sendAction({ action: "delete", collection: colName, id });
+        showAlert("تم الحذف سحابياً");
+        await loadAll();
       } catch (err) {
-        showAlert(err.message, "err");
+        showAlert("تعذر الحذف", "err");
       }
     }
 
@@ -717,7 +694,13 @@
         .replace(/"/g, "&quot;");
     }
 
-    loadAllFromNeon();
+    function escapeJs(str) {
+      return String(str || "")
+        .replace(/\\/g, "\\\\")
+        .replace(/'/g, "\\'");
+    }
+
+    loadAll();
   </script>
 </body>
 </html>
