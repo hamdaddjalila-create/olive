@@ -128,6 +128,15 @@
       border: 1px solid #a7f3d0;
       font-weight: 600;
     }
+    .role-pill {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-weight: 700;
+    }
     .topbar-right {
       display: flex;
       align-items: center;
@@ -307,6 +316,13 @@
     .btn-blue { background: var(--blue); color: #ffffff; }
     .btn-orange { background: var(--orange); color: #ffffff; }
     .btn-green { background: var(--green); color: #ffffff; }
+    .btn-edit {
+      background: #eff6ff;
+      color: var(--blue);
+      border: 1px solid #bfdbfe;
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
     .btn-light {
       background: #f1f5f9;
       color: #334155;
@@ -319,6 +335,13 @@
       padding: 6px 10px;
       font-size: 0.8rem;
     }
+
+    .manager-only { display: none; }
+    body.is-manager .manager-only { display: block; }
+    body.is-manager th.manager-only-col,
+    body.is-manager td.manager-only-col { display: table-cell; }
+    th.manager-only-col,
+    td.manager-only-col { display: none; }
 
     table {
       width: 100%;
@@ -387,8 +410,10 @@
       <div class="topbar-left">
         <h1 class="page-heading" id="pageHeading">كتابة وصل جديد</h1>
         <span class="status-pill" id="cloudStatus">متصل سحابياً ✓</span>
+        <span class="role-pill" id="roleBadge">وضع العرض العادي</span>
       </div>
       <div class="topbar-right">
+        <button id="managerBtn" class="btn-dark" onclick="toggleManagerMode()">🔒 وضع المدير</button>
         <button id="installAppBtn" class="btn-green" style="display:none;" onclick="installPwaApp()">📲 تثبيت التطبيق</button>
         <button class="btn-light" onclick="loadAll()">تحديث البيانات</button>
       </div>
@@ -413,6 +438,7 @@
         </div>
       </section>
 
+      <!-- 1. وصل جديد -->
       <section id="tab-order" class="panel active">
         <div class="card">
           <form id="orderForm" onsubmit="submitOrder(event, false)">
@@ -466,11 +492,13 @@
         </div>
       </section>
 
+      <!-- 2. المصاريف اليومية -->
       <section id="tab-expenses" class="panel">
         <div class="grid-2">
           <div class="card">
-            <h2 class="card-title">تسجيل مصروف يومي</h2>
-            <form onsubmit="createExpense(event)">
+            <h2 class="card-title" id="expFormTitle">تسجيل مصروف يومي</h2>
+            <form onsubmit="saveExpenseForm(event)">
+              <input type="hidden" id="expEditId" />
               <div class="form-group">
                 <label for="expTitle">عنوان المصروف</label>
                 <input type="text" id="expTitle" required placeholder="مثال: وقود التوزيع أو كراء" />
@@ -487,7 +515,11 @@
                 <label for="expNotes">ملاحظات</label>
                 <input type="text" id="expNotes" />
               </div>
-              <button type="submit" class="btn-orange">حفظ المصروف</button>
+              <div class="actions-row">
+                <button type="submit" id="expSubmitBtn" class="btn-orange">💾 حفظ</button>
+                <button type="button" class="btn-edit" onclick="focusExpenseEdit()">✏️ تعديل</button>
+                <button type="button" class="btn-light" onclick="resetExpenseForm()">إلغاء</button>
+              </div>
             </form>
           </div>
           <div class="card">
@@ -510,6 +542,7 @@
         </div>
       </section>
 
+      <!-- 3. الأرشيف والأرباح -->
       <section id="tab-archive" class="panel">
         <div class="card">
           <h2 class="card-title">أرشيف الوصولات والمبيعات</h2>
@@ -531,11 +564,13 @@
         </div>
       </section>
 
+      <!-- 4. المنتجات والمخزون -->
       <section id="tab-products" class="panel">
         <div class="grid-2">
           <div class="card">
-            <h2 class="card-title">إضافة سلعة / منتج</h2>
-            <form onsubmit="createProduct(event)">
+            <h2 class="card-title" id="prodFormTitle">إضافة سلعة / منتج</h2>
+            <form onsubmit="saveProductForm(event)">
+              <input type="hidden" id="prodEditId" />
               <div class="form-group">
                 <label for="prodName">اسم السلعة</label>
                 <input type="text" id="prodName" required placeholder="مثال: زيت زيتون بكر 5 لتر" />
@@ -548,15 +583,23 @@
                 <label for="prodUnit">الوحدة</label>
                 <input type="text" id="prodUnit" value="وحدة" />
               </div>
+              <div class="form-group manager-only">
+                <label for="prodCostPrice">سعر الشراء للمنتج (DZD) — للمدير فقط</label>
+                <input type="number" step="0.01" min="0" id="prodCostPrice" value="0" />
+              </div>
               <div class="form-group">
-                <label for="prodPrice">سعر البيع (DZD)</label>
+                <label for="prodPrice">سعر البيع للمحلات (DZD)</label>
                 <input type="number" step="0.01" min="0" id="prodPrice" required value="0" />
               </div>
               <div class="form-group">
                 <label for="prodStock">الكمية في المخزون</label>
                 <input type="number" step="0.01" min="0" id="prodStock" required value="0" />
               </div>
-              <button type="submit" class="btn-green">حفظ السلعة</button>
+              <div class="actions-row">
+                <button type="submit" id="prodSubmitBtn" class="btn-green">💾 حفظ</button>
+                <button type="button" class="btn-edit" onclick="focusProductEdit()">✏️ تعديل</button>
+                <button type="button" class="btn-light" onclick="resetProductForm()">إلغاء</button>
+              </div>
             </form>
           </div>
           <div class="card">
@@ -567,7 +610,8 @@
                   <tr>
                     <th>السلعة</th>
                     <th>الوحدة</th>
-                    <th>السعر (DZD)</th>
+                    <th class="manager-only-col">سعر الشراء (DZD)</th>
+                    <th>سعر البيع للمحلات (DZD)</th>
                     <th>المخزون</th>
                     <th>إجراء</th>
                   </tr>
@@ -579,6 +623,7 @@
         </div>
       </section>
 
+      <!-- 5. ديون المحلات -->
       <section id="tab-debts" class="panel">
         <div class="card">
           <h2 class="card-title">ملخص ديون المحلات التجارية</h2>
@@ -599,11 +644,13 @@
         </div>
       </section>
 
+      <!-- 6. المحلات -->
       <section id="tab-clients" class="panel">
         <div class="grid-2">
           <div class="card">
-            <h2 class="card-title">إضافة محل تجاري</h2>
-            <form onsubmit="createClient(event)">
+            <h2 class="card-title" id="clientFormTitle">إضافة محل تجاري</h2>
+            <form onsubmit="saveClientForm(event)">
+              <input type="hidden" id="clientEditId" />
               <div class="form-group">
                 <label for="clientName">اسم المحل التجاري</label>
                 <input type="text" id="clientName" required placeholder="مثال: محل الأمل للمواد الغذائية" />
@@ -616,7 +663,11 @@
                 <label for="clientAddress">العنوان / الحي</label>
                 <input type="text" id="clientAddress" placeholder="المدينة / الحي" />
               </div>
-              <button type="submit" class="btn-blue">حفظ المحل</button>
+              <div class="actions-row">
+                <button type="submit" id="clientSubmitBtn" class="btn-blue">💾 حفظ</button>
+                <button type="button" class="btn-edit" onclick="focusClientEdit()">✏️ تعديل</button>
+                <button type="button" class="btn-light" onclick="resetClientForm()">إلغاء</button>
+              </div>
             </form>
           </div>
           <div class="card">
@@ -642,8 +693,34 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbzxiv1m9ToXhd9JbFyqnnB0kELFkG0827R_GxfsdijZ8Pdf6FRL8c0hMovW94RhFR_mww/exec";
+    const MANAGER_PIN = "1234"; // غيّر رمز المدير هنا حسب رغبتك
     let state = { products: [], clients: [], orders: [], expenses: [] };
+    let isManager = false;
     let deferredInstallPrompt = null;
+
+    function toggleManagerMode() {
+      if (isManager) {
+        isManager = false;
+        document.body.classList.remove("is-manager");
+        document.getElementById("managerBtn").textContent = "🔒 وضع المدير";
+        document.getElementById("roleBadge").textContent = "وضع العرض العادي";
+        renderProducts();
+        showAlert("تم إخفاء أسعار الشراء والعودة لوضع العرض العادي");
+        return;
+      }
+      const entered = prompt("أدخل رمز المدير لعرض سعر الشراء:");
+      if (entered === null) return;
+      if (String(entered).trim() === MANAGER_PIN) {
+        isManager = true;
+        document.body.classList.add("is-manager");
+        document.getElementById("managerBtn").textContent = "🔓 خروج المدير";
+        document.getElementById("roleBadge").textContent = "وضع المدير (أسعار الشراء ظاهرة)";
+        renderProducts();
+        showAlert("تم تفعيل وضع المدير؛ أسعار الشراء ظاهرة للمدير فقط");
+      } else {
+        showAlert("رمز المدير غير صحيح", "err");
+      }
+    }
 
     function createAppIconDataUrl(size) {
       const canvas = document.createElement("canvas");
@@ -697,13 +774,8 @@
 
       if ("serviceWorker" in navigator) {
         const swScript = `
-          const CACHE_NAME = "olive-dates-pwa-v1";
-          self.addEventListener("install", (event) => {
-            self.skipWaiting();
-          });
-          self.addEventListener("activate", (event) => {
-            event.waitUntil(self.clients.claim());
-          });
+          self.addEventListener("install", (event) => { self.skipWaiting(); });
+          self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
           self.addEventListener("fetch", (event) => {
             if (event.request.method !== "GET") return;
             event.respondWith(
@@ -899,7 +971,7 @@
       row.innerHTML = `
         <select class="row-product" onchange="onRowProductChange(this)">${buildProductOptionsHtml()}</select>
         <input type="number" step="0.01" class="row-qty" value="1" placeholder="الكمية (+ بيع / - مرتجع)" oninput="recalcOrder()" />
-        <input type="number" step="0.01" min="0" class="row-price" value="${defaultPrice}" placeholder="السعر" oninput="recalcOrder()" />
+        <input type="number" step="0.01" min="0" class="row-price" value="${defaultPrice}" placeholder="سعر البيع للمحلات" oninput="recalcOrder()" />
         <input type="text" class="row-line-total" readonly value="${defaultPrice.toFixed(2)} DZD" style="background:#f1f5f9; font-weight:700;" />
         <button type="button" class="btn-danger" onclick="removeItemRow(this)">✕</button>
       `;
@@ -1019,66 +1091,214 @@
       }
     }
 
-    async function createProduct(e) {
+    /* المنتجات والمخزون: حفظ + تعديل */
+    function focusProductEdit() {
+      if (!state.products.length) {
+        showAlert("لا توجد سلع لتعديلها؛ اختر «تعديل» من الجدول بعد إضافة سلعة", "err");
+        return;
+      }
+      startEditProduct(state.products[0].id);
+    }
+
+    function startEditProduct(id) {
+      const p = state.products.find(item => String(item.id) === String(id));
+      if (!p) return;
+      document.getElementById("prodEditId").value = p.id;
+      document.getElementById("prodName").value = p.name || "";
+      document.getElementById("prodCategory").value = p.category || "زيتون وتمور";
+      document.getElementById("prodUnit").value = p.unit || "وحدة";
+      document.getElementById("prodCostPrice").value = Number(p.cost_price || 0);
+      document.getElementById("prodPrice").value = Number(p.price || 0);
+      document.getElementById("prodStock").value = Number(p.stock || 0);
+      document.getElementById("prodFormTitle").textContent = "تعديل سلعة / منتج";
+      document.getElementById("prodSubmitBtn").textContent = "💾 حفظ التعديل";
+      document.getElementById("prodName").focus();
+    }
+
+    function resetProductForm() {
+      document.getElementById("prodEditId").value = "";
+      document.getElementById("prodName").value = "";
+      document.getElementById("prodCategory").value = "زيتون وتمور";
+      document.getElementById("prodUnit").value = "وحدة";
+      document.getElementById("prodCostPrice").value = "0";
+      document.getElementById("prodPrice").value = "0";
+      document.getElementById("prodStock").value = "0";
+      document.getElementById("prodFormTitle").textContent = "إضافة سلعة / منتج";
+      document.getElementById("prodSubmitBtn").textContent = "💾 حفظ";
+    }
+
+    async function saveProductForm(e) {
       e.preventDefault();
+      const editId = document.getElementById("prodEditId").value.trim();
+      const existing = state.products.find(item => String(item.id) === String(editId));
+      const payloadData = {
+        name: document.getElementById("prodName").value.trim(),
+        category: document.getElementById("prodCategory").value.trim() || "زيتون وتمور",
+        unit: document.getElementById("prodUnit").value.trim() || "وحدة",
+        cost_price: isManager
+          ? Number(document.getElementById("prodCostPrice").value || 0)
+          : Number(existing?.cost_price || 0),
+        price: Number(document.getElementById("prodPrice").value || 0),
+        stock: Number(document.getElementById("prodStock").value || 0)
+      };
+
       try {
-        await sendAction({
-          action: "create",
-          collection: "products",
-          data: {
-            name: document.getElementById("prodName").value.trim(),
-            category: document.getElementById("prodCategory").value.trim() || "زيتون وتمور",
-            unit: document.getElementById("prodUnit").value.trim() || "وحدة",
-            price: Number(document.getElementById("prodPrice").value || 0),
-            stock: Number(document.getElementById("prodStock").value || 0)
-          }
-        });
-        e.target.reset();
-        showAlert("تم حفظ السلعة في المخزون");
+        if (editId) {
+          await sendAction({ action: "update", collection: "products", id: editId, data: payloadData });
+          showAlert("تم تعديل السلعة بنجاح");
+        } else {
+          await sendAction({ action: "create", collection: "products", data: payloadData });
+          showAlert("تم حفظ السلعة في المخزون");
+        }
+        resetProductForm();
         await loadAll();
       } catch (err) {
         showAlert("تعذر حفظ السلعة", "err");
       }
     }
 
-    async function createClient(e) {
+    /* المحلات: حفظ + تعديل */
+    function focusClientEdit() {
+      if (!state.clients.length) {
+        showAlert("لا توجد محلات لتعديلها؛ اختر «تعديل» من الجدول بعد إضافة محل", "err");
+        return;
+      }
+      startEditClient(state.clients[0].id);
+    }
+
+    function startEditClient(id) {
+      const c = state.clients.find(item => String(item.id) === String(id));
+      if (!c) return;
+      document.getElementById("clientEditId").value = c.id;
+      document.getElementById("clientName").value = c.name || "";
+      document.getElementById("clientPhone").value = c.phone || "";
+      document.getElementById("clientAddress").value = c.address || "";
+      document.getElementById("clientFormTitle").textContent = "تعديل محل تجاري";
+      document.getElementById("clientSubmitBtn").textContent = "💾 حفظ التعديل";
+      document.getElementById("clientName").focus();
+    }
+
+    function resetClientForm() {
+      document.getElementById("clientEditId").value = "";
+      document.getElementById("clientName").value = "";
+      document.getElementById("clientPhone").value = "";
+      document.getElementById("clientAddress").value = "";
+      document.getElementById("clientFormTitle").textContent = "إضافة محل تجاري";
+      document.getElementById("clientSubmitBtn").textContent = "💾 حفظ";
+    }
+
+    async function saveClientForm(e) {
       e.preventDefault();
+      const editId = document.getElementById("clientEditId").value.trim();
+      const payloadData = {
+        name: document.getElementById("clientName").value.trim(),
+        phone: document.getElementById("clientPhone").value.trim(),
+        address: document.getElementById("clientAddress").value.trim()
+      };
+
       try {
-        await sendAction({
-          action: "create",
-          collection: "clients",
-          data: {
-            name: document.getElementById("clientName").value.trim(),
-            phone: document.getElementById("clientPhone").value.trim(),
-            address: document.getElementById("clientAddress").value.trim()
-          }
-        });
-        e.target.reset();
-        showAlert("تم حفظ المحل التجاري");
+        if (editId) {
+          await sendAction({ action: "update", collection: "clients", id: editId, data: payloadData });
+          showAlert("تم تعديل بيانات المحل بنجاح");
+        } else {
+          await sendAction({ action: "create", collection: "clients", data: payloadData });
+          showAlert("تم حفظ المحل التجاري");
+        }
+        resetClientForm();
         await loadAll();
       } catch (err) {
         showAlert("تعذر حفظ المحل", "err");
       }
     }
 
-    async function createExpense(e) {
+    /* المصاريف: حفظ + تعديل */
+    function focusExpenseEdit() {
+      if (!state.expenses.length) {
+        showAlert("لا توجد مصاريف لتعديلها؛ اختر «تعديل» من الجدول بعد تسجيل مصروف", "err");
+        return;
+      }
+      startEditExpense(state.expenses[0].id);
+    }
+
+    function startEditExpense(id) {
+      const ex = state.expenses.find(item => String(item.id) === String(id));
+      if (!ex) return;
+      document.getElementById("expEditId").value = ex.id;
+      document.getElementById("expTitle").value = ex.title || "";
+      document.getElementById("expAmount").value = Number(ex.amount || 0);
+      document.getElementById("expCategory").value = ex.category || "تشغيل";
+      document.getElementById("expNotes").value = ex.notes || "";
+      document.getElementById("expFormTitle").textContent = "تعديل مصروف يومي";
+      document.getElementById("expSubmitBtn").textContent = "💾 حفظ التعديل";
+      document.getElementById("expTitle").focus();
+    }
+
+    function resetExpenseForm() {
+      document.getElementById("expEditId").value = "";
+      document.getElementById("expTitle").value = "";
+      document.getElementById("expAmount").value = "0";
+      document.getElementById("expCategory").value = "تشغيل";
+      document.getElementById("expNotes").value = "";
+      document.getElementById("expFormTitle").textContent = "تسجيل مصروف يومي";
+      document.getElementById("expSubmitBtn").textContent = "💾 حفظ";
+    }
+
+    async function saveExpenseForm(e) {
       e.preventDefault();
+      const editId = document.getElementById("expEditId").value.trim();
+      const payloadData = {
+        title: document.getElementById("expTitle").value.trim(),
+        amount: Number(document.getElementById("expAmount").value || 0),
+        category: document.getElementById("expCategory").value.trim() || "تشغيل",
+        notes: document.getElementById("expNotes").value.trim()
+      };
+
       try {
-        await sendAction({
-          action: "create",
-          collection: "expenses",
-          data: {
-            title: document.getElementById("expTitle").value.trim(),
-            amount: Number(document.getElementById("expAmount").value || 0),
-            category: document.getElementById("expCategory").value.trim() || "تشغيل",
-            notes: document.getElementById("expNotes").value.trim()
-          }
-        });
-        e.target.reset();
-        showAlert("تم تسجيل المصروف بنجاح");
+        if (editId) {
+          await sendAction({ action: "update", collection: "expenses", id: editId, data: payloadData });
+          showAlert("تم تعديل المصروف بنجاح");
+        } else {
+          await sendAction({ action: "create", collection: "expenses", data: payloadData });
+          showAlert("تم تسجيل المصروف بنجاح");
+        }
+        resetExpenseForm();
         await loadAll();
       } catch (err) {
-        showAlert("تعذر تسجيل المصروف", "err");
+        showAlert("تعذر حفظ المصروف", "err");
+      }
+    }
+
+    async function editOrderPrompt(id) {
+      const ord = state.orders.find(item => String(item.id) === String(id));
+      if (!ord) return;
+      const newPaidStr = prompt(`تعديل المبلغ المدفوع (DZD) للوصل (الإجمالي: ${Number(ord.total || 0).toFixed(2)}):`, Number(ord.paid || 0));
+      if (newPaidStr === null) return;
+      const newPaid = Number(newPaidStr);
+      if (isNaN(newPaid) || newPaid < 0) {
+        showAlert("يرجى إدخال مبلغ صحيح", "err");
+        return;
+      }
+      const newNotes = prompt("تعديل ملاحظات الوصل:", ord.notes || "");
+      if (newNotes === null) return;
+      const total = Number(ord.total || 0);
+      const remaining = Math.max(0, total - newPaid);
+
+      try {
+        await sendAction({
+          action: "update",
+          collection: "orders",
+          id,
+          data: {
+            ...ord,
+            paid: newPaid,
+            remaining,
+            notes: newNotes.trim()
+          }
+        });
+        showAlert("تم تعديل الوصل بنجاح");
+        await loadAll();
+      } catch (err) {
+        showAlert("تعذر تعديل الوصل", "err");
       }
     }
 
@@ -1095,17 +1315,22 @@
 
     function renderProducts() {
       const tbody = document.getElementById("productsBody");
+      const cols = isManager ? 6 : 5;
       if (!state.products.length) {
-        tbody.innerHTML = `<tr><td colspan="5">لا توجد سلع مسجلة بعد</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${cols}">لا توجد سلع مسجلة بعد</td></tr>`;
         return;
       }
       tbody.innerHTML = state.products.map(p => `
         <tr>
           <td>${escapeHtml(p.name)}</td>
           <td>${escapeHtml(p.unit || "")}</td>
-          <td>${formatDzd(p.price)}</td>
+          <td class="manager-only-col" style="font-weight:700; color:#0f172a;">${formatDzd(p.cost_price)}</td>
+          <td style="font-weight:700; color:var(--green);">${formatDzd(p.price)}</td>
           <td>${Number(p.stock || 0).toFixed(2)}</td>
-          <td><button class="btn-danger" onclick="deleteRecord('products', '${escapeJs(p.id)}')">حذف</button></td>
+          <td>
+            <button class="btn-edit" onclick="startEditProduct('${escapeJs(p.id)}')">تعديل</button>
+            <button class="btn-danger" onclick="deleteRecord('products', '${escapeJs(p.id)}')">حذف</button>
+          </td>
         </tr>
       `).join("");
     }
@@ -1121,7 +1346,10 @@
           <td>${escapeHtml(c.name)}</td>
           <td>${escapeHtml(c.phone || "-")}</td>
           <td>${escapeHtml(c.address || "-")}</td>
-          <td><button class="btn-danger" onclick="deleteRecord('clients', '${escapeJs(c.id)}')">حذف</button></td>
+          <td>
+            <button class="btn-edit" onclick="startEditClient('${escapeJs(c.id)}')">تعديل</button>
+            <button class="btn-danger" onclick="deleteRecord('clients', '${escapeJs(c.id)}')">حذف</button>
+          </td>
         </tr>
       `).join("");
     }
@@ -1162,7 +1390,10 @@
           <td>${formatDzd(o.paid)}</td>
           <td style="color:var(--red); font-weight:700;">${formatDzd(o.remaining)}</td>
           <td>${escapeHtml(o.notes || "-")}</td>
-          <td><button class="btn-danger" onclick="deleteRecord('orders', '${escapeJs(o.id)}')">حذف</button></td>
+          <td>
+            <button class="btn-edit" onclick="editOrderPrompt('${escapeJs(o.id)}')">تعديل</button>
+            <button class="btn-danger" onclick="deleteRecord('orders', '${escapeJs(o.id)}')">حذف</button>
+          </td>
         </tr>
       `).join("");
     }
@@ -1179,7 +1410,10 @@
           <td>${escapeHtml(e.category || "")}</td>
           <td style="color:var(--red); font-weight:700;">${formatDzd(e.amount)}</td>
           <td>${escapeHtml(e.notes || "-")}</td>
-          <td><button class="btn-danger" onclick="deleteRecord('expenses', '${escapeJs(e.id)}')">حذف</button></td>
+          <td>
+            <button class="btn-edit" onclick="startEditExpense('${escapeJs(e.id)}')">تعديل</button>
+            <button class="btn-danger" onclick="deleteRecord('expenses', '${escapeJs(e.id)}')">حذف</button>
+          </td>
         </tr>
       `).join("");
     }
