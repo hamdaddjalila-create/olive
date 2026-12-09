@@ -21,9 +21,7 @@
       --blue: #1d4ed8;
       --red: #be123c;
       --green: #059669;
-      --green-dark: #047857;
       --orange: #d97706;
-      --orange-dark: #b45309;
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
@@ -90,7 +88,6 @@
       background: var(--active-orange);
       color: #ffffff;
     }
-
     .main-wrap {
       flex: 1;
       display: flex;
@@ -145,14 +142,12 @@
       font-size: 0.85rem;
       color: var(--muted);
     }
-
     .content {
       padding: 18px 22px 36px;
       max-width: 1320px;
       width: 100%;
       margin: 0 auto;
     }
-
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -195,7 +190,6 @@
       border: none;
       padding: 0;
     }
-
     .panel { display: none; }
     .panel.active { display: block; }
     .card {
@@ -317,7 +311,6 @@
       flex-wrap: wrap;
       align-items: center;
     }
-
     button {
       cursor: pointer;
       border: none;
@@ -351,10 +344,8 @@
       padding: 6px 10px;
       font-size: 0.8rem;
     }
-
     .manager-only { display: none; }
     body.is-manager .manager-only { display: block; }
-
     table {
       width: 100%;
       border-collapse: collapse;
@@ -371,7 +362,6 @@
       font-weight: 700;
     }
     .table-wrap { overflow-x: auto; }
-
     .alert {
       display: none;
       padding: 10px 14px;
@@ -701,46 +691,12 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbyGqrvi9OCO_TEgsGlgSvhMtSZ2si6m7yKY6TD2hkY6ykXMJ4mG4WqfP4iz8tOEb2McbQ/exec";
     const MANAGER_PIN = "1234";
-    const COST_CACHE_KEY = "olive_dates_cost_prices_v1";
     let state = { products: [], clients: [], orders: [], expenses: [] };
     let isManager = false;
     let deferredInstallPrompt = null;
 
-    function loadCostCache() {
-      try {
-        const raw = localStorage.getItem(COST_CACHE_KEY);
-        return raw ? JSON.parse(raw) : {};
-      } catch (_) {
-        return {};
-      }
-    }
-
-    function saveCostToCache(product, costVal) {
-      try {
-        const cache = loadCostCache();
-        const num = Number(costVal || 0);
-        if (product?.id !== undefined && product?.id !== null && String(product.id) !== "") {
-          cache[`id:${String(product.id)}`] = num;
-        }
-        if (product?.name) {
-          cache[`name:${String(product.name).trim()}`] = num;
-        }
-        localStorage.setItem(COST_CACHE_KEY, JSON.stringify(cache));
-      } catch (_) {}
-    }
-
     function resolveProductCost(p) {
       const rawServerCost = p?.cost_price ?? p?.purchase_price ?? p?.costPrice ?? p?.buy_price;
-      if (rawServerCost !== undefined && rawServerCost !== null && rawServerCost !== "" && Number(rawServerCost) !== 0) {
-        return Number(rawServerCost);
-      }
-      const cache = loadCostCache();
-      if (p?.id !== undefined && cache[`id:${String(p.id)}`] !== undefined) {
-        return Number(cache[`id:${String(p.id)}`]);
-      }
-      if (p?.name && cache[`name:${String(p.name).trim()}`] !== undefined) {
-        return Number(cache[`name:${String(p.name).trim()}`]);
-      }
       return Number(rawServerCost || 0);
     }
 
@@ -910,9 +866,9 @@
       setTimeout(() => document.getElementById("expTitle")?.focus(), 80);
     }
 
-    async function loadAll() {
+    async function loadAll(silent = false) {
       try {
-        document.getElementById("cloudStatus").textContent = "جاري المزامنة...";
+        if (!silent) document.getElementById("cloudStatus").textContent = "جاري المزامنة...";
         const res = await fetch(API_URL, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -928,7 +884,9 @@
         renderAll();
       } catch (err) {
         document.getElementById("cloudStatus").textContent = "خطأ في الاتصال";
-        showAlert("تعذر الاتصال بـ Google Sheets، تحقق من رابط النشر وصلاحيات الوصول", "err");
+        if (!silent) {
+          showAlert("تعذر الاتصال بـ Google Sheets، تحقق من رابط النشر وصلاحيات الوصول", "err");
+        }
       }
     }
 
@@ -1254,7 +1212,7 @@
       const nameVal = document.getElementById("prodName").value.trim();
       const costVal = isManager
         ? Number(document.getElementById("prodCostPrice").value || 0)
-        : resolveProductCost(existing || { name: nameVal });
+        : resolveProductCost(existing);
 
       const payloadData = {
         name: nameVal,
@@ -1266,8 +1224,6 @@
         price: Number(document.getElementById("prodPrice").value || 0),
         stock: Number(document.getElementById("prodStock").value || 0)
       };
-
-      saveCostToCache({ id: editId, name: nameVal }, costVal);
 
       try {
         if (editId) {
@@ -1578,6 +1534,7 @@
     updateClock();
     setInterval(updateClock, 30000);
     loadAll();
+    setInterval(() => loadAll(true), 20000);
   </script>
 </body>
 </html>
