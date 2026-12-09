@@ -4,11 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#161b22" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="توزيع الزيتون" />
-  <title>إدارة توزيع الزيتون - سحابي</title>
-  <link id="pwa-manifest" rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%D8%A5%D8%AF%D8%A7%D8%B1%D8%A9%20%D8%AA%D9%88%D8%B2%D9%8A%D8%B9%20%D8%A7%D9%84%D8%B2%D9%8A%D8%AA%D9%88%D9%86%22%2C%22short_name%22%3A%22%D8%AA%D9%88%D8%B2%D9%8A%D8%B9%20%D8%A7%D9%84%D8%B2%D9%8A%D8%AA%D9%88%D9%86%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23f1f5f9%22%2C%22theme_color%22%3A%22%23161b22%22%2C%22dir%22%3A%22rtl%22%2C%22lang%22%3A%22ar%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%2520xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%2520viewBox%3D%270%25200%2520192%2520192%27%253E%253Crect%2520width%3D%27192%27%2520height%3D%27192%27%2520rx%3D%2736%27%2520fill%3D%27%2523161b22%27%2F%3E%253Ccircle%2520cx%3D%2796%27%2520cy%3D%2796%27%2520r%3D%2758%27%2520fill%3D%27%2523d97706%27%2F%3E%253Ctext%2520x%3D%2796%27%2520y%3D%27114%27%2520font-size%3D%2764%27%2520text-anchor%3D%27middle%27%2520fill%3D%27%2523ffffff%27%253E%F0%9F%AB%92%253C%2Ftext%3E%253C%2Fsvg%3E%22%2C%22sizes%3D%22192x192%22%2C%22type%3D%22image%2Fsvg%2Bxml%22%7D%5D%7D" />
+  <meta name="apple-mobile-web-app-title" content="توزيع الزيتون والتمور" />
+  <title>توزيع الزيتون والتمور</title>
+  <link id="pwa-manifest-link" rel="manifest" />
+  <link id="pwa-apple-icon" rel="apple-touch-icon" />
   <style>
     :root {
       --sidebar-bg: #161b22;
@@ -87,13 +89,6 @@
     .nav-btn.active {
       background: var(--active-orange);
       color: #ffffff;
-    }
-    .sidebar-footer {
-      padding: 12px 14px;
-      font-size: 0.78rem;
-      color: #94a3b8;
-      border-top: 1px solid #262f3b;
-      text-align: center;
     }
 
     .main-wrap {
@@ -374,7 +369,7 @@
   <aside class="sidebar">
     <div>
       <div class="brand-box">
-        <div class="brand-title">توزيع الزيتون والمواد</div>
+        <div class="brand-title">توزيع الزيتون والتمور</div>
       </div>
       <nav class="nav-list">
         <button class="nav-btn active" data-tab="order" onclick="switchTab('order', this)">🧾 وصل جديد</button>
@@ -385,14 +380,13 @@
         <button class="nav-btn" data-tab="clients" onclick="switchTab('clients', this)">🏪 المحلات</button>
       </nav>
     </div>
-    <div class="sidebar-footer">مؤسسة التوزيع السحابي</div>
   </aside>
 
   <div class="main-wrap">
     <header class="topbar">
       <div class="topbar-left">
         <h1 class="page-heading" id="pageHeading">كتابة وصل جديد</h1>
-        <span class="status-pill" id="cloudStatus">جاري المزامنة...</span>
+        <span class="status-pill" id="cloudStatus">متصل سحابياً ✓</span>
       </div>
       <div class="topbar-right">
         <button id="installAppBtn" class="btn-green" style="display:none;" onclick="installPwaApp()">📲 تثبيت التطبيق</button>
@@ -548,7 +542,7 @@
               </div>
               <div class="form-group">
                 <label for="prodCategory">التصنيف</label>
-                <input type="text" id="prodCategory" value="زيت زيتون" />
+                <input type="text" id="prodCategory" value="زيتون وتمور" />
               </div>
               <div class="form-group">
                 <label for="prodUnit">الوحدة</label>
@@ -651,6 +645,78 @@
     let state = { products: [], clients: [], orders: [], expenses: [] };
     let deferredInstallPrompt = null;
 
+    function createAppIconDataUrl(size) {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#161b22";
+      ctx.beginPath();
+      ctx.roundRect(0, 0, size, size, size * 0.2);
+      ctx.fill();
+
+      ctx.fillStyle = "#d97706";
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `bold ${Math.round(size * 0.32)}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("ز", size / 2, size * 0.54);
+      return canvas.toDataURL("image/png");
+    }
+
+    function setupPwa() {
+      const icon192 = createAppIconDataUrl(192);
+      const icon512 = createAppIconDataUrl(512);
+      const appleIcon = document.getElementById("pwa-apple-icon");
+      if (appleIcon) appleIcon.href = icon192;
+
+      const manifestObj = {
+        name: "توزيع الزيتون والتمور",
+        short_name: "الزيتون والتمور",
+        start_url: "./",
+        scope: "./",
+        display: "standalone",
+        background_color: "#f1f5f9",
+        theme_color: "#161b22",
+        dir: "rtl",
+        lang: "ar",
+        icons: [
+          { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+          { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      const manifestLink = document.getElementById("pwa-manifest-link");
+      if (manifestLink) manifestLink.href = manifestUrl;
+
+      if ("serviceWorker" in navigator) {
+        const swScript = `
+          const CACHE_NAME = "olive-dates-pwa-v1";
+          self.addEventListener("install", (event) => {
+            self.skipWaiting();
+          });
+          self.addEventListener("activate", (event) => {
+            event.waitUntil(self.clients.claim());
+          });
+          self.addEventListener("fetch", (event) => {
+            if (event.request.method !== "GET") return;
+            event.respondWith(
+              fetch(event.request).catch(() => caches.match(event.request))
+            );
+          });
+        `;
+        const swBlob = new Blob([swScript], { type: "application/javascript" });
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+      }
+    }
+
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
@@ -658,27 +724,25 @@
       if (btn) btn.style.display = "inline-block";
     });
 
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      const btn = document.getElementById("installAppBtn");
+      if (btn) btn.style.display = "none";
+      showAlert("تم تثبيت التطبيق على الهاتف بنجاح");
+    });
+
     async function installPwaApp() {
-      if (!deferredInstallPrompt) return;
+      if (!deferredInstallPrompt) {
+        showAlert("افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»");
+        return;
+      }
       deferredInstallPrompt.prompt();
       const result = await deferredInstallPrompt.userChoice;
       deferredInstallPrompt = null;
       document.getElementById("installAppBtn").style.display = "none";
       if (result.outcome === "accepted") {
-        showAlert("تم تثبيت التطبيق على جهازك بنجاح");
+        showAlert("تم تثبيت التطبيق بنجاح");
       }
-    }
-
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        const swCode = `
-          self.addEventListener("install", event => { self.skipWaiting(); });
-          self.addEventListener("activate", event => { event.waitUntil(self.clients.claim()); });
-        `;
-        const blob = new Blob([swCode], { type: "application/javascript" });
-        const swUrl = URL.createObjectURL(blob);
-        navigator.serviceWorker.register(swUrl).catch(() => {});
-      });
     }
 
     const tabTitles = {
@@ -717,7 +781,7 @@
       if (targetBtn) targetBtn.classList.add("active");
       const panel = document.getElementById(`tab-${tabName}`);
       if (panel) panel.classList.add("active");
-      document.getElementById("pageHeading").textContent = tabTitles[tabName] || "إدارة التوزيع";
+      document.getElementById("pageHeading").textContent = tabTitles[tabName] || "توزيع الزيتون والتمور";
     }
 
     function openQuickExpense() {
@@ -963,7 +1027,7 @@
           collection: "products",
           data: {
             name: document.getElementById("prodName").value.trim(),
-            category: document.getElementById("prodCategory").value.trim() || "زيت زيتون",
+            category: document.getElementById("prodCategory").value.trim() || "زيتون وتمور",
             unit: document.getElementById("prodUnit").value.trim() || "وحدة",
             price: Number(document.getElementById("prodPrice").value || 0),
             stock: Number(document.getElementById("prodStock").value || 0)
@@ -1134,6 +1198,7 @@
         .replace(/'/g, "\\'");
     }
 
+    setupPwa();
     updateClock();
     setInterval(updateClock, 30000);
     loadAll();
