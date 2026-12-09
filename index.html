@@ -200,11 +200,22 @@
       padding: 20px;
       margin-bottom: 18px;
     }
+    .card-header-flex {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
     .card-title {
       margin: 0 0 14px;
       font-size: 1.02rem;
       font-weight: 700;
       color: var(--text);
+    }
+    .card-header-flex .card-title {
+      margin-bottom: 0;
     }
     .grid-2 {
       display: grid;
@@ -338,10 +349,6 @@
 
     .manager-only { display: none; }
     body.is-manager .manager-only { display: block; }
-    body.is-manager th.manager-only-col,
-    body.is-manager td.manager-only-col { display: table-cell; }
-    th.manager-only-col,
-    td.manager-only-col { display: none; }
 
     table {
       width: 100%;
@@ -603,19 +610,13 @@
             </form>
           </div>
           <div class="card">
-            <h2 class="card-title">قائمة المنتجات والمخزون</h2>
+            <div class="card-header-flex">
+              <h2 class="card-title">قائمة المنتجات والمخزون</h2>
+              <button type="button" class="btn-edit" onclick="toggleManagerMode()" id="tableManagerHintBtn">🔒 إظهار سعر الشراء للمدير</button>
+            </div>
             <div class="table-wrap">
               <table>
-                <thead>
-                  <tr>
-                    <th>السلعة</th>
-                    <th>الوحدة</th>
-                    <th class="manager-only-col">سعر الشراء (DZD)</th>
-                    <th>سعر البيع للمحلات (DZD)</th>
-                    <th>المخزون</th>
-                    <th>إجراء</th>
-                  </tr>
-                </thead>
+                <thead id="productsHead"></thead>
                 <tbody id="productsBody"></tbody>
               </table>
             </div>
@@ -693,7 +694,7 @@
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbzxiv1m9ToXhd9JbFyqnnB0kELFkG0827R_GxfsdijZ8Pdf6FRL8c0hMovW94RhFR_mww/exec";
-    const MANAGER_PIN = "1234"; // غيّر رمز المدير هنا حسب رغبتك
+    const MANAGER_PIN = "1234"; // رمز المدير الافتراضي
     let state = { products: [], clients: [], orders: [], expenses: [] };
     let isManager = false;
     let deferredInstallPrompt = null;
@@ -703,6 +704,7 @@
         isManager = false;
         document.body.classList.remove("is-manager");
         document.getElementById("managerBtn").textContent = "🔒 وضع المدير";
+        document.getElementById("tableManagerHintBtn").textContent = "🔒 إظهار سعر الشراء للمدير";
         document.getElementById("roleBadge").textContent = "وضع العرض العادي";
         renderProducts();
         showAlert("تم إخفاء أسعار الشراء والعودة لوضع العرض العادي");
@@ -714,9 +716,10 @@
         isManager = true;
         document.body.classList.add("is-manager");
         document.getElementById("managerBtn").textContent = "🔓 خروج المدير";
+        document.getElementById("tableManagerHintBtn").textContent = "🔓 إخفاء سعر الشراء";
         document.getElementById("roleBadge").textContent = "وضع المدير (أسعار الشراء ظاهرة)";
         renderProducts();
-        showAlert("تم تفعيل وضع المدير؛ أسعار الشراء ظاهرة للمدير فقط");
+        showAlert("تم تفعيل وضع المدير؛ سعر الشراء ظاهر الآن في الجدول والنموذج");
       } else {
         showAlert("رمز المدير غير صحيح", "err");
       }
@@ -1314,17 +1317,31 @@
     }
 
     function renderProducts() {
+      const thead = document.getElementById("productsHead");
       const tbody = document.getElementById("productsBody");
       const cols = isManager ? 6 : 5;
+
+      thead.innerHTML = `
+        <tr>
+          <th>السلعة</th>
+          <th>الوحدة</th>
+          ${isManager ? `<th style="color:#b45309; background:#fffbeb;">سعر الشراء (DZD)</th>` : ""}
+          <th>سعر البيع للمحلات (DZD)</th>
+          <th>المخزون</th>
+          <th>إجراء</th>
+        </tr>
+      `;
+
       if (!state.products.length) {
         tbody.innerHTML = `<tr><td colspan="${cols}">لا توجد سلع مسجلة بعد</td></tr>`;
         return;
       }
+
       tbody.innerHTML = state.products.map(p => `
         <tr>
           <td>${escapeHtml(p.name)}</td>
           <td>${escapeHtml(p.unit || "")}</td>
-          <td class="manager-only-col" style="font-weight:700; color:#0f172a;">${formatDzd(p.cost_price)}</td>
+          ${isManager ? `<td style="font-weight:700; color:#b45309; background:#fffbeb;">${formatDzd(p.cost_price)}</td>` : ""}
           <td style="font-weight:700; color:var(--green);">${formatDzd(p.price)}</td>
           <td>${Number(p.stock || 0).toFixed(2)}</td>
           <td>
